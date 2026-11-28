@@ -57,24 +57,25 @@
       overflow-x: hidden;
     }
 
-    /* Top Control Bar */
+    /* Top Control Bar — Compact single-row layout */
     .top-toolbar {
       width: 100%;
       max-width: 460px;
       display: flex;
-      flex-wrap: wrap;
+      flex-wrap: nowrap;
       align-items: center;
       justify-content: space-between;
-      gap: 6px;
+      gap: 3px;
       margin-bottom: 10px;
-      padding: 9px 11px;
+      padding: 6px 6px;
       background: #1e2025;
       border: 1px solid #343740;
       border-radius: 8px;
       font-family: var(--font-sans);
-      font-size: 12px;
+      font-size: 11.5px;
       position: relative;
       z-index: 60;
+      overflow-x: auto;
       transition: max-width 0.25s ease;
     }
 
@@ -95,9 +96,9 @@
       color: #f3f4f6;
       border: 1px solid #454954;
       border-radius: 6px;
-      padding: 7px 10px;
-      min-height: 32px;
-      font-size: 12px;
+      padding: 4px 6px;
+      min-height: 30px;
+      font-size: 10.5px;
       font-weight: 500;
       font-family: var(--font-sans);
       cursor: pointer;
@@ -148,17 +149,18 @@
     .latest-date-badge {
       display: inline-flex;
       align-items: center;
-      gap: 4px;
-      padding: 5px 8px;
-      min-height: 32px;
+      gap: 3px;
+      padding: 4px 6px;
+      min-height: 30px;
       background: rgba(255, 255, 255, 0.05);
       border: 1px solid #3c404b;
       border-radius: 6px;
       color: #d1d5db;
       font-family: var(--font-mono);
-      font-size: 11px;
+      font-size: 10px;
       font-weight: 600;
       white-space: nowrap;
+      flex-shrink: 0;
     }
 
     /* Dynamic Monthly Rank Dropdown Menu */
@@ -241,9 +243,9 @@
       color: #f3f4f6;
       border: 1px solid #454954;
       border-radius: 6px;
-      padding: 5px 7px;
-      min-height: 32px;
-      font-size: 12px;
+      padding: 4px 5px;
+      min-height: 30px;
+      font-size: 11.5px;
       font-family: var(--font-sans);
       cursor: pointer;
     }
@@ -453,10 +455,7 @@
       transition: background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
     }
 
-    body.highlight-bora .bar-row.is-bora .bar-fill {
-      border: 2.5px solid #facc15;
-      box-shadow: 0 0 10px rgba(250, 204, 21, 0.45);
-    }
+
 
     .bar-name {
       font-family: var(--font-mono);
@@ -1123,35 +1122,26 @@
 </head>
 <body>
 
-  <!-- Top Controls & Filter Bar -->
+  <!-- Top Controls Bar (Single Row) -->
   <div class="top-toolbar">
-    <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-      <button type="button" class="btn-tool" id="btnHighlightBora" title="Destacar os jogadores do Bora com borda dourada">
-        Destacar Bora
-      </button>
-      <button type="button" class="btn-tool" id="btnToggleFormat" title="Alternar entre formato Celular (9:16) e Monitor Largo">
-        🖥️ Modo Largo
-      </button>
-
+    <button type="button" class="btn-tool" id="btnToggleFormat" title="Alternar entre formato Celular (9:16) e Monitor Largo">
+      🖥️ Modo Largo
+    </button>
+    <div style="display:flex; align-items:center; gap:3px; flex-shrink:0;">
+      <label for="speedSelect" style="font-size: 11px; color: #9ca3af;">Vel.:</label>
+      <select id="speedSelect" class="speed-select">
+        <option value="0.5">0.5x</option>
+        <option value="1" selected>1.0x</option>
+        <option value="1.5">1.5x</option>
+        <option value="2">2.0x</option>
+      </select>
     </div>
-
-    <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-      <div style="display:flex; align-items:center; gap:4px;">
-        <label for="speedSelect" style="font-size: 11.5px; color: #9ca3af;">Vel.:</label>
-        <select id="speedSelect" class="speed-select">
-          <option value="0.5">0.5x</option>
-          <option value="1" selected>1.0x</option>
-          <option value="1.5">1.5x</option>
-          <option value="2">2.0x</option>
-        </select>
-      </div>
-      <button type="button" class="btn-tool btn-video" id="btnDownloadVideo" title="Gravar e baixar o vídeo completo da animação">
-        ⬇ Baixar Vídeo
-      </button>
-      <span class="latest-date-badge" id="latestTournamentBadge" title="Última data de torneio registrada na planilha">
-        🗓️ Últ. torneio: 26/11/26
-      </span>
-    </div>
+    <button type="button" class="btn-tool btn-video" id="btnDownloadVideo" title="Gravar e baixar o vídeo completo da animação">
+      ⬇ Baixar Vídeo
+    </button>
+    <span class="latest-date-badge" id="latestTournamentBadge" title="Última data de torneio registrada na planilha">
+      🗓️ Últ.: 26/11/26
+    </span>
   </div>
 
   <!-- Offscreen High-Res Canvas for Direct Video Recording/Export -->
@@ -1203,16 +1193,20 @@
       <div class="modal-header">
         <div>
           <div class="modal-title" id="pmName">Nome do Jogador</div>
-          <div class="player-badges-row" id="pmBadges"></div>
         </div>
-        <button type="button" class="modal-close" id="btnClosePlayerModal">&times;</button>
+        <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
+          <button type="button" class="btn-tool" id="btnExportPlayerPng" title="Baixar ficha do jogador em PNG" style="padding: 4px 9px; min-height: 32px; font-size: 11.5px;">
+            📷 PNG
+          </button>
+          <button type="button" class="modal-close" id="btnClosePlayerModal">&times;</button>
+        </div>
       </div>
 
       <div class="stats-grid">
         <div class="stat-card">
-          <div class="stat-label" id="pmPointsLabel">Pontuação Final (Rank)</div>
+          <div class="stat-label" id="pmPointsLabel">Pontuação Final</div>
           <div class="stat-value" id="pmPoints">156 pts</div>
-          <div class="stat-sub" id="pmRankSub">1º colocado geral</div>
+          <div class="stat-sub" id="pmRankSub">1º colocado</div>
         </div>
         <div class="stat-card">
           <div class="stat-label">Winrate</div>
@@ -1220,12 +1214,12 @@
           <div class="wr-bar-bg"><div class="wr-bar-fill" id="pmWinrateBar" style="width:65.6%;"></div></div>
         </div>
         <div class="stat-card">
-          <div class="stat-label">Campanha (V - E - D)</div>
+          <div class="stat-label" id="pmRecordLabel">Campanha (64 partidas)</div>
           <div class="stat-value" id="pmRecord">42 - 5 - 17</div>
-          <div class="stat-sub" id="pmMatchesSub">64 partidas disputadas</div>
+          <div class="stat-sub" id="pmMatchesSub">0 semanas no Top 8</div>
         </div>
         <div class="stat-card">
-          <div class="stat-label">Torneios & Média de Pontos</div>
+          <div class="stat-label">Torneios</div>
           <div class="stat-value" id="pmTournaments">14 etapas</div>
           <div class="stat-sub" id="pmBestWeekSub">Pico: +25 pts (17/9/26)</div>
         </div>
@@ -1379,7 +1373,6 @@
     // State
     let isPlaying = true;
     let speedMultiplier = 1.0;
-    let highlightBoraColor = false; // Default false = all bars red (#d36566); true = Bora turquoise (#46b9ac)
     let isWideMode = false; // False = 9:16 Mobile (default), True = Wide (820x776)
     let progressFloat = 0.0;
     let lastTimestamp = null;
@@ -1413,7 +1406,6 @@
     const playPauseBtn = document.getElementById('playPauseBtn');
     const iconPause = document.getElementById('iconPause');
     const iconPlay = document.getElementById('iconPlay');
-    const btnHighlightBora = document.getElementById('btnHighlightBora');
     const btnToggleFormat = document.getElementById('btnToggleFormat');
     const btnDownloadVideo = document.getElementById('btnDownloadVideo');
     const latestTournamentBadge = document.getElementById('latestTournamentBadge');
@@ -1422,14 +1414,16 @@
 
     // Player Modal Elements
     const playerModal = document.getElementById('playerModal');
+    const btnExportPlayerPng = document.getElementById('btnExportPlayerPng');
     const btnClosePlayerModal = document.getElementById('btnClosePlayerModal');
+    let currentModalSnapshot = null;
     const pmName = document.getElementById('pmName');
-    const pmBadges = document.getElementById('pmBadges');
     const pmPointsLabel = document.getElementById('pmPointsLabel');
     const pmPoints = document.getElementById('pmPoints');
     const pmRankSub = document.getElementById('pmRankSub');
     const pmWinrate = document.getElementById('pmWinrate');
     const pmWinrateBar = document.getElementById('pmWinrateBar');
+    const pmRecordLabel = document.getElementById('pmRecordLabel');
     const pmRecord = document.getElementById('pmRecord');
     const pmMatchesSub = document.getElementById('pmMatchesSub');
     const pmTournaments = document.getElementById('pmTournaments');
@@ -1517,7 +1511,7 @@
       if (!latestTournamentBadge) return;
       const parsed = parseDateListSmart(masterData.dates || []);
       const lastDate = parsed.length > 0 ? parsed[parsed.length - 1].label : '—';
-      latestTournamentBadge.textContent = `🗓️ Últ. torneio: ${lastDate}`;
+      latestTournamentBadge.textContent = `🗓️ Últ.: ${lastDate}`;
     }
 
     function loadGeneralRanking(keepProgress = false) {
@@ -2174,13 +2168,7 @@
 
       pmName.textContent = player.name;
 
-      const badgesHtml = [];
-      if (finalRank <= 8) {
-        badgesHtml.push(`<span class="p-badge top8">🏆 No Corte Top 8 (#${finalRank})</span>`);
-      } else {
-        badgesHtml.push(`<span class="p-badge team">Posição: #${finalRank}</span>`);
-      }
-      pmBadges.innerHTML = badgesHtml.join('');
+
 
       const st = player.stats || {};
       const wr = st.winrate !== undefined ? st.winrate : 0;
@@ -2196,9 +2184,9 @@
         pmRankSub.textContent = `${finalRank}º colocado no mês (${appData.activeMonthObj.shortLabel})`;
         pmHistoryTitle.textContent = `Histórico em ${appData.activeMonthObj.fullLabel}`;
       } else {
-        pmPointsLabel.textContent = 'Pontuação Final (Rank Geral)';
+        pmPointsLabel.textContent = 'Pontuação Final';
         pmPoints.textContent = `${finalScore} pts`;
-        pmRankSub.textContent = `${finalRank}º colocado no Ranking Modern`;
+        pmRankSub.textContent = `${finalRank}º colocado`;
         pmHistoryTitle.textContent = 'Histórico Semana a Semana';
       }
 
@@ -2210,8 +2198,16 @@
       }
       pmWinrateBar.style.width = `${Math.min(100, Math.max(0, wr))}%`;
 
+      let weeksInTop8 = 0;
+      for (let wIdx = 0; wIdx < discreteWeeklyRanks.length; wIdx++) {
+        const rW = discreteWeeklyRanks[wIdx] ? discreteWeeklyRanks[wIdx].get(player.name) : null;
+        if (rW !== null && rW !== undefined && rW <= 8) weeksInTop8++;
+      }
+
+      if (pmRecordLabel) pmRecordLabel.textContent = `Campanha (${matches} partidas)`;
       pmRecord.textContent = `${wins}V - ${draws}E - ${losses}D`;
-      pmMatchesSub.textContent = `${matches} partidas registradas`;
+      const totalWeeksCount = discreteWeeklyRanks.length;
+      pmMatchesSub.textContent = `${weeksInTop8} de ${totalWeeksCount} semana${totalWeeksCount === 1 ? '' : 's'} no Top 8`;
 
       const avgPtsPerTourney = tourneys > 0 ? (finalScore / tourneys) : 0;
       pmTournaments.textContent = `${tourneys} torneio${tourneys === 1 ? '' : 's'}`;
@@ -2260,13 +2256,301 @@
         `;
       }).join('');
 
+      currentModalSnapshot = {
+        name: player.name,
+        color: player.color || '#d36566',
+        finalScore,
+        finalRank,
+        winrateText: pmWinrate.textContent,
+        wr,
+        matches,
+        recordText: pmRecord.textContent,
+        weeksText: pmMatchesSub.textContent,
+        tourneysText: pmTournaments.textContent,
+        avgText: pmBestWeekSub.textContent,
+        chartPoints,
+        historyItems: appData.DatesNormalized.map((dLabel, idx) => {
+          const curRaw = player.scores[idx] || 0;
+          const cur = Math.round(curRaw);
+          const prev = idx > 0 ? Math.round(player.scores[idx - 1] || 0) : 0;
+          const gain = cur - prev;
+          const rAtWeek = discreteWeeklyRanks[idx] ? discreteWeeklyRanks[idx].get(player.name) : null;
+          const eighthAtWeek = eighthScoreByWeek[idx] !== undefined ? eighthScoreByWeek[idx] : 0;
+          const diffTop8 = Math.round(curRaw - eighthAtWeek);
+          const isInTop8 = (rAtWeek !== null && rAtWeek <= 8) || (rAtWeek === null ? false : diffTop8 > 0);
+          return {
+            dLabel,
+            rAtWeek,
+            diffTop8,
+            isInTop8: (diffTop8 > 0 || (diffTop8 === 0 && isInTop8)),
+            gain,
+            cur
+          };
+        })
+      };
+
       renderTop8DiffChart(chartPoints);
       pmHistoryList.innerHTML = historyRowsHtml;
       playerModal.classList.add('open');
+      requestAnimationFrame(() => {
+        pmHistoryList.scrollTop = pmHistoryList.scrollHeight;
+      });
     }
 
     window.openPlayerModal = openPlayerModal;
 
+    function exportPlayerCardAsPng() {
+      if (!currentModalSnapshot) return;
+      const snap = currentModalSnapshot;
+      const dpr = 2;
+      const W = 460;
+      const maxRowsToShow = snap.historyItems.length;
+      const rowH = 26;
+      const H = 380 + maxRowsToShow * rowH + 18;
+
+      const c = document.createElement('canvas');
+      c.width = W * dpr;
+      c.height = H * dpr;
+      const ctx = c.getContext('2d');
+      ctx.scale(dpr, dpr);
+
+      const sans = "Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
+      const mono = "'JetBrains Mono', 'Fira Code', 'SFMono-Regular', Consolas, monospace";
+
+      function rr(x, y, w, h, r) {
+        ctx.beginPath();
+        if (ctx.roundRect) ctx.roundRect(x, y, w, h, r);
+        else ctx.rect(x, y, w, h);
+      }
+
+      // Card background
+      ctx.fillStyle = '#1e2025';
+      ctx.fillRect(0, 0, W, H);
+      ctx.strokeStyle = '#3f434e';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(1, 1, W - 2, H - 2);
+
+      // Header: Player Name + Top 8 Badge
+      ctx.fillStyle = '#f3f4f6';
+      ctx.font = `700 18px ${sans}`;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillText(snap.name, 18, 18);
+
+      // 4 Stat Cards (2x2 grid)
+      const cardW = (W - 36 - 8) / 2;
+      const cardH = 68;
+      const cards = [
+        { x: 18, y: 50, lbl: 'Pontuação Final', val: `${snap.finalScore} pts`, sub: `${snap.finalRank}º colocado`, wrBar: false },
+        { x: 18 + cardW + 8, y: 50, lbl: 'Winrate', val: snap.winrateText, sub: '', wrBar: true },
+        { x: 18, y: 50 + cardH + 8, lbl: `Campanha (${snap.matches} partidas)`, val: snap.recordText, sub: snap.weeksText, wrBar: false },
+        { x: 18 + cardW + 8, y: 50 + cardH + 8, lbl: 'Torneios', val: snap.tourneysText, sub: snap.avgText, wrBar: false }
+      ];
+
+      cards.forEach(cd => {
+        rr(cd.x, cd.y, cardW, cardH, 8);
+        ctx.fillStyle = '#141518';
+        ctx.fill();
+        ctx.strokeStyle = '#2e323b';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
+        ctx.fillStyle = '#9ca3af';
+        ctx.font = `500 10.5px ${sans}`;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.fillText(cd.lbl, cd.x + 11, cd.y + 9);
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = `700 ${cd.wrBar ? 15 : 17}px ${mono}`;
+        ctx.fillText(cd.val, cd.x + 11, cd.y + 25);
+
+        if (cd.wrBar) {
+          rr(cd.x + 11, cd.y + 51, cardW - 22, 5, 2.5);
+          ctx.fillStyle = '#2c2e33';
+          ctx.fill();
+          const fillW = Math.max(0, Math.min(1, snap.wr / 100)) * (cardW - 22);
+          rr(cd.x + 11, cd.y + 51, fillW, 5, 2.5);
+          ctx.fillStyle = '#46b9ac';
+          ctx.fill();
+        } else if (cd.sub) {
+          ctx.fillStyle = '#9ca3af';
+          ctx.font = `500 10.5px ${mono}`;
+          ctx.fillText(cd.sub, cd.x + 11, cd.y + 47);
+        }
+      });
+
+      // Top 8 Distance Line Chart Card
+      const chartCardY = 204;
+      const chartCardH = 148;
+      rr(18, chartCardY, W - 36, chartCardH, 8);
+      ctx.fillStyle = '#141518';
+      ctx.fill();
+      ctx.strokeStyle = '#2e323b';
+      ctx.stroke();
+
+      ctx.fillStyle = '#d1d5db';
+      ctx.font = `700 11.5px ${sans}`;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillText('Distância para o Corte Top 8 (vs 8º)', 29, chartCardY + 10);
+
+      const pts = snap.chartPoints || [];
+      if (pts.length > 0) {
+        const lastPt = pts[pts.length - 1];
+        const diffSign = lastPt.diff > 0 ? `+${lastPt.diff}` : String(lastPt.diff);
+        const pillTxt = `${diffSign} pts`;
+        ctx.font = `700 11px ${mono}`;
+        const pw = ctx.measureText(pillTxt).width + 14;
+        rr(W - 29 - pw, chartCardY + 8, pw, 18, 9);
+        ctx.fillStyle = lastPt.inTop8 ? 'rgba(74, 222, 128, 0.14)' : 'rgba(253, 164, 175, 0.14)';
+        ctx.fill();
+        ctx.strokeStyle = lastPt.inTop8 ? 'rgba(74, 222, 128, 0.35)' : 'rgba(253, 164, 175, 0.35)';
+        ctx.stroke();
+        ctx.fillStyle = lastPt.inTop8 ? '#4ade80' : '#fda4af';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(pillTxt, W - 29 - pw / 2, chartCardY + 17);
+
+        const padL = 54, padR = 32, padT = chartCardY + 34, plotH = 92;
+        const plotW = W - padL - padR;
+        const vals = pts.map(p => p.diff);
+        let minV = Math.min(0, ...vals);
+        let maxV = Math.max(0, ...vals);
+        if (maxV === minV) { maxV += 5; minV -= 5; }
+        else {
+          const sp = maxV - minV;
+          maxV += Math.max(2, Math.ceil(sp * 0.14));
+          minV -= Math.max(2, Math.ceil(sp * 0.14));
+        }
+        const toX = i => pts.length === 1 ? padL + plotW / 2 : padL + (i / (pts.length - 1)) * plotW;
+        const toY = v => padT + ((maxV - v) / (maxV - minV)) * plotH;
+        const zeroY = toY(0);
+
+        ctx.fillStyle = 'rgba(74, 222, 128, 0.05)';
+        ctx.fillRect(padL, padT, plotW, Math.max(0, zeroY - padT));
+        ctx.fillStyle = 'rgba(253, 164, 175, 0.05)';
+        ctx.fillRect(padL, zeroY, plotW, Math.max(0, (padT + plotH) - zeroY));
+
+        ctx.save();
+        ctx.strokeStyle = '#dba74e';
+        ctx.lineWidth = 1.2;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.moveTo(padL, zeroY);
+        ctx.lineTo(padL + plotW, zeroY);
+        ctx.stroke();
+        ctx.restore();
+
+        ctx.fillStyle = '#9ca3af';
+        ctx.font = `500 9.5px ${mono}`;
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(maxV > 0 ? `+${Math.round(maxV)}` : String(Math.round(maxV)), padL - 5, padT + 4);
+        ctx.fillText(String(Math.round(minV)), padL - 5, padT + plotH - 2);
+        ctx.fillStyle = '#dba74e';
+        ctx.fillText('0', padL - 5, zeroY);
+
+        for (let i = 0; i < pts.length - 1; i++) {
+          ctx.strokeStyle = pts[i + 1].inTop8 ? '#4ade80' : '#fda4af';
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.moveTo(toX(i), toY(pts[i].diff));
+          ctx.lineTo(toX(i + 1), toY(pts[i + 1].diff));
+          ctx.stroke();
+        }
+
+        pts.forEach((p, idx) => {
+          const cx = toX(idx), cy = toY(p.diff);
+          ctx.beginPath();
+          ctx.arc(cx, cy, idx === pts.length - 1 ? 3.8 : 2.3, 0, Math.PI * 2);
+          ctx.fillStyle = p.inTop8 ? '#4ade80' : '#fda4af';
+          ctx.fill();
+        });
+
+        ctx.fillStyle = '#9ca3af';
+        ctx.font = `500 9.5px ${mono}`;
+        ctx.textBaseline = 'top';
+        ctx.textAlign = 'left';
+        ctx.fillText(pts[0].label, padL, padT + plotH + 5);
+        if (pts.length > 2) {
+          ctx.textAlign = 'center';
+          ctx.fillText(pts[Math.floor((pts.length - 1) / 2)].label, padL + plotW / 2, padT + plotH + 5);
+        }
+        if (pts.length > 1) {
+          ctx.textAlign = 'right';
+          ctx.fillText(pts[pts.length - 1].label, padL + plotW, padT + plotH + 5);
+        }
+      }
+
+      // History Header
+      const histTop = 364;
+      ctx.fillStyle = '#d1d5db';
+      ctx.font = `700 12px ${sans}`;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillText('Histórico Semana a Semana', 18, histTop);
+      ctx.fillStyle = '#9ca3af';
+      ctx.font = `500 10.5px ${sans}`;
+      ctx.textAlign = 'right';
+      ctx.fillText('Data | Pos. (Corte) | Ganho | Acum.', W - 18, histTop + 1);
+
+      const maxScore = Math.max(1, snap.finalScore);
+      snap.historyItems.forEach((item, idx) => {
+        const ry = histTop + 20 + idx * rowH;
+        rr(18, ry, W - 36, rowH - 4, 4);
+        ctx.fillStyle = '#16181c';
+        ctx.fill();
+
+        ctx.font = `600 11px ${mono}`;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#d1d5db';
+        ctx.fillText(item.dLabel, 26, ry + (rowH - 4) / 2);
+
+        const posStr = item.rAtWeek ? `#${item.rAtWeek}` : '-';
+        const diffStr = item.diffTop8 > 0 ? `(+${item.diffTop8})` : `(${item.diffTop8})`;
+        ctx.fillStyle = '#9ca3af';
+        ctx.fillText(posStr, 84, ry + (rowH - 4) / 2);
+        const posW = ctx.measureText(posStr + ' ').width;
+        ctx.fillStyle = item.isInTop8 ? '#4ade80' : '#fda4af';
+        ctx.fillText(diffStr, 84 + posW, ry + (rowH - 4) / 2);
+
+        // Mini bar
+        const barX = 174, barW = W - 174 - 110, barY = ry + (rowH - 4) / 2 - 3.5;
+        rr(barX, barY, barW, 7, 3);
+        ctx.fillStyle = '#25272e';
+        ctx.fill();
+        const fillW = Math.min(1, Math.max(0, item.cur / maxScore)) * barW;
+        if (fillW > 0) {
+          rr(barX, barY, fillW, 7, 3);
+          ctx.fillStyle = snap.color;
+          ctx.fill();
+        }
+
+        ctx.textAlign = 'right';
+        ctx.fillStyle = item.gain > 0 ? '#4ade80' : '#6b7280';
+        ctx.fillText(item.gain > 0 ? `+${item.gain}` : '0', W - 70, ry + (rowH - 4) / 2);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText(`${item.cur}p`, W - 26, ry + (rowH - 4) / 2);
+      });
+
+      const safeName = snap.name.toLowerCase().replace(/[^a-z0-9]+/g, '_');
+      const fileName = `ficha_${safeName}.png`;
+      c.toBlob(async (blob) => {
+        if (!blob) return;
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = fileName;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+      }, 'image/png');
+    }
+
+    bindTap(btnExportPlayerPng, exportPlayerCardAsPng);
     bindTap(btnClosePlayerModal, () => playerModal.classList.remove('open'));
     playerModal.addEventListener('click', (e) => {
       if (e.target === playerModal) playerModal.classList.remove('open');
@@ -2277,7 +2561,7 @@
       isWideMode = !isWideMode;
       document.body.classList.toggle('wide-mode', isWideMode);
       if (isWideMode) {
-        btnToggleFormat.textContent = '📱 Modo Celular (9:16)';
+        btnToggleFormat.textContent = '📱 Modo Celular';
         btnToggleFormat.classList.add('active');
         exportCanvas.width = 820;
         exportCanvas.height = 776;
@@ -2396,13 +2680,7 @@
         ctx.fillStyle = item.color || '#d36566';
         ctx.fillRect(xLeft, y, barW, BAR_HEIGHT);
 
-        if (highlightBoraColor && item.isBora) {
-          ctx.save();
-          ctx.strokeStyle = '#facc15';
-          ctx.lineWidth = 2.5;
-          ctx.strokeRect(xLeft + 1.25, y + 1.25, Math.max(1, barW - 2.5), BAR_HEIGHT - 2.5);
-          ctx.restore();
-        }
+
 
         if (item.isTop8Flash) {
           ctx.save();
@@ -2685,8 +2963,7 @@
         lastRecordedUrl = URL.createObjectURL(blob);
 
         const suffix = isWideMode ? 'wide' : 'mobile';
-        const boraTag = highlightBoraColor ? '_bora' : '';
-        const fileName = `rank_modern_race_${suffix}${boraTag}.${config.ext}`;
+        const fileName = `rank_modern_race_${suffix}.${config.ext}`;
 
         try {
           lastRecordedFile = new File([blob], fileName, { type: blobType });
@@ -2866,12 +3143,7 @@
       isDraggingScrubber = false;
     });
 
-    bindTap(btnHighlightBora, () => {
-      highlightBoraColor = !highlightBoraColor;
-      btnHighlightBora.classList.toggle('active', highlightBoraColor);
-      document.body.classList.toggle('highlight-bora', highlightBoraColor);
-      renderFrame(progressFloat, true);
-    });
+
 
     speedSelect.addEventListener('change', (e) => {
       speedMultiplier = parseFloat(e.target.value) || 1.0;
