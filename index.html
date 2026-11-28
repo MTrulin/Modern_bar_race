@@ -450,11 +450,12 @@
       border-radius: 0 2px 2px 0;
       pointer-events: none;
       background-color: var(--bar-other);
-      transition: background-color 0.2s ease;
+      transition: background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
     }
 
     body.highlight-bora .bar-row.is-bora .bar-fill {
-      background-color: var(--bar-bora);
+      border: 2.5px solid #facc15;
+      box-shadow: 0 0 10px rgba(250, 204, 21, 0.45);
     }
 
     .bar-name {
@@ -517,6 +518,41 @@
     }
 
     /* Top 8 Cutoff Line (between rank 8 and rank 9) */
+    .bar-row.top8-flash .bar-fill {
+      box-shadow: 0 0 16px rgba(34, 197, 94, 0.85), inset 0 0 0 2.5px #4ade80;
+      filter: brightness(1.12);
+    }
+
+    .bar-row.top8-drop-flash .bar-fill {
+      box-shadow: 0 0 16px rgba(239, 68, 68, 0.85), inset 0 0 0 2.5px #f87171;
+      filter: brightness(1.06);
+    }
+
+    .bar-top8-tag {
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      font-weight: 800;
+      color: #052e16;
+      background: #4ade80;
+      padding: 1px 5px;
+      border-radius: 4px;
+      margin-left: 3px;
+      letter-spacing: 0.2px;
+      display: none;
+    }
+
+    .bar-row.top8-flash .bar-top8-tag {
+      display: inline-block;
+      background: #4ade80;
+      color: #052e16;
+    }
+
+    .bar-row.top8-drop-flash .bar-top8-tag {
+      display: inline-block;
+      background: #ef4444;
+      color: #ffffff;
+    }
+
     .cutoff-line {
       position: absolute;
       left: 6px;
@@ -526,6 +562,12 @@
       border-top: 2px dashed var(--cutoff-orange);
       z-index: 4;
       pointer-events: none;
+      transition: border-color 0.2s ease, filter 0.2s ease;
+    }
+
+    .cutoff-line.flash {
+      border-top-color: #fde047;
+      filter: drop-shadow(0 0 6px rgba(250, 204, 21, 0.85));
     }
 
     .cutoff-badge {
@@ -890,6 +932,11 @@
       color: #ffffff;
     }
 
+    #pmWinrate {
+      font-size: 15.5px;
+      white-space: nowrap;
+    }
+
     .stat-sub {
       font-size: 11px;
       color: #9ca3af;
@@ -1079,20 +1126,12 @@
   <!-- Top Controls & Filter Bar -->
   <div class="top-toolbar">
     <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-      <button type="button" class="btn-tool" id="btnHighlightBora" title="Pintar os jogadores do Bora em azul-turquesa">
+      <button type="button" class="btn-tool" id="btnHighlightBora" title="Destacar os jogadores do Bora com borda dourada">
         Destacar Bora
       </button>
       <button type="button" class="btn-tool" id="btnToggleFormat" title="Alternar entre formato Celular (9:16) e Monitor Largo">
         🖥️ Modo Largo
       </button>
-
-      <!-- Dynamic Monthly Rank Selector Button & Menu right next to Modo Largo -->
-      <div class="month-dropdown-wrap" id="monthDropdownWrap">
-        <button type="button" class="btn-tool" id="btnMonthlyRank" title="Escolher um mês para ver o Bar Race mensal">
-          📅 Mensal ▾
-        </button>
-        <div class="month-dropdown-menu" id="monthlyDropdownMenu"></div>
-      </div>
 
     </div>
 
@@ -1110,7 +1149,7 @@
         ⬇ Baixar Vídeo
       </button>
       <span class="latest-date-badge" id="latestTournamentBadge" title="Última data de torneio registrada na planilha">
-        🗓️ Últ. torneio: 5/11/26
+        🗓️ Últ. torneio: 26/11/26
       </span>
     </div>
   </div>
@@ -1129,7 +1168,7 @@
 
     <div class="chart-stage" id="chartStage">
       <div class="axis-layer" id="axisLayer"></div>
-      <div class="cutoff-line">
+      <div class="cutoff-line" id="cutoffLine">
         <span class="cutoff-badge">— CORTE TOP 8 —</span>
       </div>
       <div class="bars-layer" id="barsLayer"></div>
@@ -1186,7 +1225,7 @@
           <div class="stat-sub" id="pmMatchesSub">64 partidas disputadas</div>
         </div>
         <div class="stat-card">
-          <div class="stat-label">Torneios & Melhor Semana</div>
+          <div class="stat-label">Torneios & Média de Pontos</div>
           <div class="stat-value" id="pmTournaments">14 etapas</div>
           <div class="stat-sub" id="pmBestWeekSub">Pico: +25 pts (17/9/26)</div>
         </div>
@@ -1288,6 +1327,24 @@
       return a < b ? -1 : (a > b ? 1 : 0);
     }
 
+    const PLAYER_PALETTE = [
+      '#46b9ac', '#d36566', '#e69f45', '#6aa9e9', '#a67de8',
+      '#57c778', '#e56ca3', '#49c5d4', '#d9b44a', '#f07b5e',
+      '#7b95ec', '#9bc954', '#c972cf', '#52b89a', '#e08963',
+      '#64b5f6', '#aed581', '#ff8a65', '#ba68c8', '#4db6ac',
+      '#ffd54f', '#90a4ae'
+    ];
+    const playerColorMap = new Map();
+    function assignPlayerColors(playersList) {
+      playersList.forEach((p, idx) => {
+        const key = p.name.toLowerCase();
+        if (!playerColorMap.has(key)) {
+          playerColorMap.set(key, PLAYER_PALETTE[playerColorMap.size % PLAYER_PALETTE.length]);
+        }
+        p.color = playerColorMap.get(key);
+      });
+    }
+
     const MONTH_NAMES_PT = {
       1: { full: 'Janeiro', short: 'Jan' },
       2: { full: 'Fevereiro', short: 'Fev' },
@@ -1304,7 +1361,7 @@
     };
 
     // Complete dataset extracted from PRI_Teste (Pontos_ate_semana + RANKING_MODERN + BASE)
-    const EMBEDDED_DATA = {"spreadsheetId": "1BjaihYOGkMi5TJyt8fOigRs7er7e0XbHoNbsaU48yy4", "sheetName": "Pontos_ate_semana", "rankingSheetName": "RANKING_MODERN", "spreadsheetTitle": "PRI_Teste", "spreadsheetUrl": "https://docs.google.com/spreadsheets/d/1BjaihYOGkMi5TJyt8fOigRs7er7e0XbHoNbsaU48yy4/edit", "dates": ["2/7/26", "9/7/26", "16/7/26", "23/7/26", "30/7/26", "6/8/26", "13/8/26", "20/8/26", "27/8/26", "3/9/26", "10/9/26", "17/9/26", "24/9/26", "1/10/26", "8/10/26", "15/10/26", "22/10/26", "29/10/26", "5/11/26"], "players": [{"name": "Eduardo Caruso", "tag": "Bora", "isBora": true, "team": "Bora", "scores": [13.0, 24.0, 31.0, 39.0, 44.0, 55.0, 68.0, 68.0, 78.0, 91.0, 104.0, 129.0, 139.0, 146.0, 156.0, 166.0, 177.0, 190.0, 190.0], "stats": {"points": 190.0, "wins": 52, "draws": 6, "losses": 21, "matches": 79, "tournaments": 17, "winrate": 71.23}}, {"name": "Edgar Bruno", "tag": "Bora", "isBora": true, "team": "Bora", "scores": [0.0, 7.0, 18.0, 25.0, 33.0, 41.0, 51.0, 58.0, 58.0, 65.0, 75.0, 94.0, 95.0, 99.0, 106.0, 119.0, 126.0, 136.0, 150.0], "stats": {"points": 150.0, "wins": 40, "draws": 4, "losses": 34, "matches": 78, "tournaments": 17, "winrate": 54.05}}, {"name": "Arthur Matos", "tag": "", "isBora": false, "team": "", "scores": [10.0, 20.0, 20.0, 20.0, 30.0, 40.0, 50.0, 50.0, 61.0, 74.0, 75.0, 102.0, 102.0, 102.0, 113.0, 117.0, 127.0, 140.0, 150.0], "stats": {"points": 150.0, "wins": 40, "draws": 3, "losses": 22, "matches": 65, "tournaments": 14, "winrate": 64.52}}, {"name": "Victor Marques", "tag": "Bora", "isBora": true, "team": "Bora", "scores": [10.0, 21.0, 21.0, 21.0, 31.0, 31.0, 38.0, 38.0, 45.0, 59.0, 70.0, 83.0, 87.0, 98.0, 111.0, 111.0, 124.0, 135.0, 148.0], "stats": {"points": 148.0, "wins": 41, "draws": 5, "losses": 21, "matches": 67, "tournaments": 14, "winrate": 66.13}}, {"name": "Gamaliel Cardoso", "tag": "", "isBora": false, "team": "", "scores": [8.0, 15.0, 25.0, 29.0, 30.0, 35.0, 48.0, 52.0, 59.0, 63.0, 70.0, 79.0, 87.0, 97.0, 107.0, 117.0, 124.0, 129.0, 140.0], "stats": {"points": 140.0, "wins": 37, "draws": 6, "losses": 43, "matches": 86, "tournaments": 19, "winrate": 46.25}}, {"name": "Deric Sousa", "tag": "", "isBora": false, "team": "", "scores": [0.0, 10.0, 10.0, 21.0, 25.0, 29.0, 42.0, 49.0, 59.0, 70.0, 83.0, 96.0, 97.0, 107.0, 117.0, 117.0, 121.0, 131.0, 138.0], "stats": {"points": 138.0, "wins": 38, "draws": 2, "losses": 30, "matches": 70, "tournaments": 16, "winrate": 55.88}}, {"name": "Welber Alves", "tag": "", "isBora": false, "team": "", "scores": [10.0, 20.0, 27.0, 27.0, 27.0, 27.0, 27.0, 37.0, 47.0, 57.0, 61.0, 80.0, 80.0, 90.0, 97.0, 110.0, 117.0, 124.0, 131.0], "stats": {"points": 131.0, "wins": 36, "draws": 0, "losses": 31, "matches": 67, "tournaments": 14, "winrate": 53.73}}, {"name": "Giovanni Santin", "tag": "", "isBora": false, "team": "", "scores": [8.0, 21.0, 21.0, 28.0, 28.0, 28.0, 35.0, 39.0, 52.0, 52.0, 52.0, 71.0, 82.0, 86.0, 96.0, 109.0, 116.0, 129.0, 129.0], "stats": {"points": 129.0, "wins": 35, "draws": 2, "losses": 24, "matches": 61, "tournaments": 13, "winrate": 59.32}}, {"name": "Aimbere Mendonça", "tag": "", "isBora": false, "team": "", "scores": [4.0, 11.0, 15.0, 25.0, 32.0, 36.0, 43.0, 47.0, 54.0, 67.0, 74.0, 95.0, 102.0, 106.0, 107.0, 118.0, 118.0, 118.0, 125.0], "stats": {"points": 125.0, "wins": 32, "draws": 2, "losses": 40, "matches": 74, "tournaments": 17, "winrate": 44.44}}, {"name": "Joao Flecha", "tag": "", "isBora": false, "team": "", "scores": [7.0, 14.0, 18.0, 22.0, 22.0, 22.0, 29.0, 40.0, 47.0, 54.0, 64.0, 83.0, 93.0, 93.0, 93.0, 100.0, 113.0, 123.0, 123.0], "stats": {"points": 123.0, "wins": 33, "draws": 1, "losses": 32, "matches": 66, "tournaments": 14, "winrate": 50.77}}, {"name": "Samuel Gomes", "tag": "Bora", "isBora": true, "team": "Bora", "scores": [13.0, 13.0, 24.0, 28.0, 39.0, 39.0, 49.0, 49.0, 50.0, 50.0, 50.0, 63.0, 63.0, 73.0, 87.0, 88.0, 98.0, 108.0, 118.0], "stats": {"points": 118.0, "wins": 32, "draws": 3, "losses": 22, "matches": 57, "tournaments": 13, "winrate": 59.26}}, {"name": "Ricardo Castro", "tag": "", "isBora": false, "team": "", "scores": [7.0, 14.0, 14.0, 14.0, 21.0, 28.0, 35.0, 42.0, 46.0, 56.0, 61.0, 74.0, 74.0, 78.0, 85.0, 85.0, 95.0, 102.0, 112.0], "stats": {"points": 112.0, "wins": 30, "draws": 1, "losses": 40, "matches": 71, "tournaments": 15, "winrate": 42.86}}, {"name": "Kalel Alves", "tag": "", "isBora": false, "team": "", "scores": [7.0, 14.0, 21.0, 21.0, 21.0, 21.0, 21.0, 25.0, 32.0, 36.0, 43.0, 60.0, 60.0, 67.0, 77.0, 77.0, 89.0, 96.0, 106.0], "stats": {"points": 106.0, "wins": 27, "draws": 4, "losses": 31, "matches": 62, "tournaments": 13, "winrate": 46.55}}, {"name": "Fabio Ancelmo", "tag": "", "isBora": false, "team": "", "scores": [0.0, 4.0, 4.0, 4.0, 11.0, 11.0, 11.0, 21.0, 34.0, 34.0, 34.0, 59.0, 69.0, 69.0, 79.0, 89.0, 89.0, 103.0, 103.0], "stats": {"points": 103.0, "wins": 27, "draws": 1, "losses": 12, "matches": 40, "tournaments": 9, "winrate": 69.23}}, {"name": "Pedro Medeiros", "tag": "Bora", "isBora": true, "team": "Bora", "scores": [0.0, 0.0, 0.0, 11.0, 19.0, 26.0, 36.0, 43.0, 50.0, 60.0, 60.0, 67.0, 74.0, 75.0, 76.0, 80.0, 80.0, 90.0, 97.0], "stats": {"points": 97.0, "wins": 26, "draws": 2, "losses": 33, "matches": 61, "tournaments": 14, "winrate": 44.07}}, {"name": "Pedro Paniago", "tag": "", "isBora": false, "team": "", "scores": [4.0, 4.0, 4.0, 4.0, 4.0, 12.0, 12.0, 12.0, 25.0, 25.0, 25.0, 52.0, 62.0, 69.0, 82.0, 92.0, 92.0, 92.0, 92.0], "stats": {"points": 92.0, "wins": 23, "draws": 2, "losses": 11, "matches": 36, "tournaments": 8, "winrate": 67.65}}, {"name": "Marcos Teixeira", "tag": "", "isBora": false, "team": "", "scores": [10.0, 24.0, 31.0, 31.0, 31.0, 31.0, 31.0, 31.0, 31.0, 41.0, 49.0, 68.0, 75.0, 82.0, 82.0, 82.0, 82.0, 82.0, 82.0], "stats": {"points": 82.0, "wins": 21, "draws": 2, "losses": 14, "matches": 37, "tournaments": 8, "winrate": 60.0}}, {"name": "Leonardo Santiago", "tag": "", "isBora": false, "team": "", "scores": [11.0, 18.0, 22.0, 22.0, 22.0, 22.0, 23.0, 23.0, 33.0, 33.0, 37.0, 58.0, 58.0, 58.0, 58.0, 58.0, 72.0, 82.0, 82.0], "stats": {"points": 82.0, "wins": 20, "draws": 3, "losses": 17, "matches": 40, "tournaments": 9, "winrate": 54.05}}, {"name": "Felipe Pereira", "tag": "", "isBora": false, "team": "", "scores": [13.0, 13.0, 23.0, 24.0, 24.0, 24.0, 35.0, 35.0, 35.0, 35.0, 35.0, 48.0, 55.0, 63.0, 63.0, 70.0, 70.0, 78.0, 79.0], "stats": {"points": 79.0, "wins": 20, "draws": 3, "losses": 17, "matches": 40, "tournaments": 10, "winrate": 54.05}}, {"name": "Tiago Rubo", "tag": "", "isBora": false, "team": "", "scores": [0.0, 10.0, 10.0, 17.0, 17.0, 21.0, 28.0, 39.0, 49.0, 59.0, 59.0, 59.0, 59.0, 59.0, 59.0, 66.0, 66.0, 66.0, 70.0], "stats": {"points": 70.0, "wins": 20, "draws": 1, "losses": 21, "matches": 42, "tournaments": 9, "winrate": 48.78}}, {"name": "Bruno Dourado", "tag": "", "isBora": false, "team": "", "scores": [0.0, 0.0, 0.0, 10.0, 17.0, 17.0, 17.0, 24.0, 24.0, 24.0, 31.0, 38.0, 45.0, 45.0, 52.0, 52.0, 59.0, 59.0, 66.0], "stats": {"points": 66.0, "wins": 18, "draws": 0, "losses": 23, "matches": 41, "tournaments": 9, "winrate": 43.9}}, {"name": "Igor Neiva", "tag": "", "isBora": false, "team": "", "scores": [0.0, 4.0, 4.0, 4.0, 5.0, 5.0, 6.0, 6.0, 6.0, 13.0, 26.0, 39.0, 43.0, 43.0, 48.0, 55.0, 55.0, 62.0, 62.0], "stats": {"points": 62.0, "wins": 15, "draws": 1, "losses": 26, "matches": 42, "tournaments": 10, "winrate": 36.59}}, {"name": "Victor Capanema", "tag": "", "isBora": false, "team": "", "scores": [4.0, 5.0, 15.0, 19.0, 19.0, 24.0, 34.0, 38.0, 38.0, 45.0, 45.0, 45.0, 45.0, 45.0, 45.0, 53.0, 60.0, 60.0, 60.0], "stats": {"points": 60.0, "wins": 16, "draws": 2, "losses": 22, "matches": 40, "tournaments": 10, "winrate": 42.11}}, {"name": "Jonathan Melamed", "tag": "", "isBora": false, "team": "", "scores": [0.0, 11.0, 11.0, 19.0, 32.0, 32.0, 32.0, 32.0, 46.0, 46.0, 46.0, 46.0, 46.0, 46.0, 59.0, 59.0, 59.0, 59.0, 59.0], "stats": {"points": 59.0, "wins": 17, "draws": 3, "losses": 3, "matches": 23, "tournaments": 5, "winrate": 85.0}}, {"name": "Vinicius Ferracini", "tag": "", "isBora": false, "team": "", "scores": [0.0, 0.0, 0.0, 0.0, 0.0, 11.0, 18.0, 18.0, 25.0, 27.0, 27.0, 40.0, 47.0, 47.0, 47.0, 47.0, 51.0, 55.0, 56.0], "stats": {"points": 56.0, "wins": 13, "draws": 2, "losses": 23, "matches": 38, "tournaments": 9, "winrate": 36.11}}, {"name": "Pedro Palhares", "tag": "", "isBora": false, "team": "", "scores": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 10.0, 17.0, 24.0, 24.0, 24.0, 24.0, 31.0, 38.0, 45.0, 55.0, 55.0, 55.0], "stats": {"points": 55.0, "wins": 16, "draws": 0, "losses": 17, "matches": 33, "tournaments": 7, "winrate": 48.48}}, {"name": "Kelsen Moura", "tag": "", "isBora": false, "team": "", "scores": [0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 11.0, 11.0, 11.0, 11.0, 21.0, 36.0, 36.0, 36.0, 36.0, 36.0, 36.0, 43.0, 53.0], "stats": {"points": 53.0, "wins": 13, "draws": 1, "losses": 13, "matches": 27, "tournaments": 6, "winrate": 50.0}}, {"name": "Joao Oliveira", "tag": "", "isBora": false, "team": "", "scores": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 14.0, 14.0, 14.0, 14.0, 24.0, 24.0, 24.0, 24.0, 24.0, 24.0, 24.0, 24.0, 37.0], "stats": {"points": 37.0, "wins": 11, "draws": 1, "losses": 3, "matches": 15, "tournaments": 3, "winrate": 78.57}}, {"name": "Pedro Miranda", "tag": "", "isBora": false, "team": "", "scores": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 13.0, 23.0, 27.0, 37.0], "stats": {"points": 37.0, "wins": 11, "draws": 0, "losses": 7, "matches": 18, "tournaments": 4, "winrate": 61.11}}, {"name": "Ricardo Valim", "tag": "", "isBora": false, "team": "", "scores": [0.0, 4.0, 5.0, 5.0, 9.0, 9.0, 9.0, 9.0, 9.0, 9.0, 9.0, 9.0, 9.0, 9.0, 9.0, 17.0, 24.0, 28.0, 28.0], "stats": {"points": 28.0, "wins": 7, "draws": 1, "losses": 20, "matches": 28, "tournaments": 6, "winrate": 25.93}}, {"name": "Ivan Brandao", "tag": "", "isBora": false, "team": "", "scores": [0.0, 0.0, 0.0, 0.0, 0.0, 7.0, 7.0, 7.0, 7.0, 7.0, 21.0, 21.0, 21.0, 21.0, 25.0, 25.0, 25.0, 25.0, 25.0], "stats": {"points": 25.0, "wins": 7, "draws": 1, "losses": 6, "matches": 14, "tournaments": 3, "winrate": 53.85}}, {"name": "Leo Roque", "tag": "", "isBora": false, "team": "", "scores": [0.0, 0.0, 0.0, 7.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 13.0, 13.0, 17.0, 20.0, 24.0], "stats": {"points": 24.0, "wins": 5, "draws": 3, "losses": 20, "matches": 28, "tournaments": 6, "winrate": 20.0}}, {"name": "Gustavo Cerqueira", "tag": "", "isBora": false, "team": "", "scores": [0.0, 4.0, 8.0, 8.0, 8.0, 8.0, 8.0, 8.0, 8.0, 8.0, 12.0, 12.0, 12.0, 12.0, 12.0, 12.0, 12.0, 16.0, 16.0], "stats": {"points": 16.0, "wins": 4, "draws": 0, "losses": 15, "matches": 19, "tournaments": 4, "winrate": 21.05}}, {"name": "John Magic", "tag": "", "isBora": false, "team": "", "scores": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 6.0, 6.0, 13.0, 13.0, 13.0, 13.0, 13.0, 13.0, 13.0, 13.0], "stats": {"points": 13.0, "wins": 2, "draws": 1, "losses": 11, "matches": 14, "tournaments": 3, "winrate": 15.38}}, {"name": "Lucas Andre", "tag": "", "isBora": false, "team": "", "scores": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 10.0, 10.0, 10.0, 10.0, 10.0], "stats": {"points": 10.0, "wins": 3, "draws": 0, "losses": 2, "matches": 5, "tournaments": 1, "winrate": 60.0}}, {"name": "Rafael Misael", "tag": "", "isBora": false, "team": "", "scores": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 4.0, 4.0, 8.0, 8.0, 8.0], "stats": {"points": 8.0, "wins": 2, "draws": 0, "losses": 8, "matches": 10, "tournaments": 2, "winrate": 20.0}}, {"name": "Miguel Molina", "tag": "", "isBora": false, "team": "", "scores": [7.0, 7.0, 7.0, 7.0, 7.0, 7.0, 7.0, 7.0, 7.0, 7.0, 7.0, 7.0, 7.0, 7.0, 7.0, 7.0, 7.0, 7.0, 7.0], "stats": {"points": 7.0, "wins": 2, "draws": 0, "losses": 3, "matches": 5, "tournaments": 1, "winrate": 40.0}}, {"name": "Marcus Estrela", "tag": "", "isBora": false, "team": "", "scores": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 7.0, 7.0, 7.0, 7.0, 7.0, 7.0, 7.0, 7.0], "stats": {"points": 7.0, "wins": 1, "draws": 0, "losses": 4, "matches": 5, "tournaments": 1, "winrate": 20.0}}, {"name": "Tiago Borges", "tag": "", "isBora": false, "team": "", "scores": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 5.0, 5.0, 5.0, 5.0], "stats": {"points": 5.0, "wins": 1, "draws": 1, "losses": 3, "matches": 5, "tournaments": 1, "winrate": 25.0}}, {"name": "Bruno Guimaraes", "tag": "", "isBora": false, "team": "", "scores": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 4.0, 4.0, 4.0, 4.0, 4.0, 4.0, 4.0, 4.0, 4.0, 4.0, 4.0, 4.0, 4.0], "stats": {"points": 4.0, "wins": 1, "draws": 0, "losses": 4, "matches": 5, "tournaments": 1, "winrate": 20.0}}, {"name": "Samir Tarilonte", "tag": "", "isBora": false, "team": "", "scores": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 4.0, 4.0, 4.0, 4.0, 4.0], "stats": {"points": 4.0, "wins": 1, "draws": 0, "losses": 2, "matches": 3, "tournaments": 1, "winrate": 33.33}}]};
+    const EMBEDDED_DATA = {"spreadsheetId": "1BjaihYOGkMi5TJyt8fOigRs7er7e0XbHoNbsaU48yy4", "sheetName": "Pontos_ate_semana", "rankingSheetName": "RANKING_MODERN", "spreadsheetTitle": "PRI_Teste", "spreadsheetUrl": "https://docs.google.com/spreadsheets/d/1BjaihYOGkMi5TJyt8fOigRs7er7e0XbHoNbsaU48yy4/edit", "dates": ["2/7/26", "9/7/26", "16/7/26", "23/7/26", "30/7/26", "6/8/26", "13/8/26", "20/8/26", "27/8/26", "3/9/26", "10/9/26", "17/9/26", "24/9/26", "1/10/26", "8/10/26", "15/10/26", "22/10/26", "29/10/26", "5/11/26", "12/11/26", "19/11/26", "26/11/26"], "players": [{"name": "Eduardo Caruso", "tag": "Bora", "isBora": true, "team": "Bora", "scores": [13.0, 24.0, 31.0, 39.0, 44.0, 55.0, 68.0, 68.0, 78.0, 91.0, 104.0, 129.0, 139.0, 146.0, 156.0, 166.0, 177.0, 190.0, 190.0, 201.0, 212.0, 223.0], "stats": {"points": 223.0, "wins": 61, "draws": 9, "losses": 24, "matches": 94, "tournaments": 20, "winrate": 71.76, "tourneyStdDev": 16.0}}, {"name": "Arthur Matos", "tag": "", "isBora": false, "team": "", "scores": [10.0, 20.0, 20.0, 20.0, 30.0, 40.0, 50.0, 50.0, 61.0, 74.0, 75.0, 102.0, 102.0, 102.0, 113.0, 117.0, 127.0, 140.0, 150.0, 160.0, 170.0, 177.0], "stats": {"points": 177.0, "wins": 48, "draws": 3, "losses": 29, "matches": 80, "tournaments": 17, "winrate": 62.34, "tourneyStdDev": 23.6}}, {"name": "Edgar Bruno", "tag": "Bora", "isBora": true, "team": "Bora", "scores": [0.0, 7.0, 18.0, 25.0, 33.0, 41.0, 51.0, 58.0, 58.0, 65.0, 75.0, 94.0, 95.0, 99.0, 106.0, 119.0, 126.0, 136.0, 150.0, 157.0, 164.0, 174.0], "stats": {"points": 174.0, "wins": 47, "draws": 4, "losses": 42, "matches": 93, "tournaments": 20, "winrate": 52.81, "tourneyStdDev": 23.4}}, {"name": "Deric Sousa", "tag": "", "isBora": false, "team": "", "scores": [0.0, 10.0, 10.0, 21.0, 25.0, 29.0, 42.0, 49.0, 59.0, 70.0, 83.0, 96.0, 97.0, 107.0, 117.0, 117.0, 121.0, 131.0, 138.0, 151.0, 165.0, 172.0], "stats": {"points": 172.0, "wins": 48, "draws": 3, "losses": 34, "matches": 85, "tournaments": 19, "winrate": 58.54, "tourneyStdDev": 25.6}}, {"name": "Gamaliel Cardoso", "tag": "", "isBora": false, "team": "", "scores": [8.0, 15.0, 25.0, 29.0, 30.0, 35.0, 48.0, 52.0, 59.0, 63.0, 70.0, 79.0, 87.0, 97.0, 107.0, 117.0, 124.0, 129.0, 140.0, 154.0, 167.0, 171.0], "stats": {"points": 171.0, "wins": 46, "draws": 7, "losses": 48, "matches": 101, "tournaments": 22, "winrate": 48.94, "tourneyStdDev": 25.3}}, {"name": "Victor Marques", "tag": "Bora", "isBora": true, "team": "Bora", "scores": [10.0, 21.0, 21.0, 21.0, 31.0, 31.0, 38.0, 38.0, 45.0, 59.0, 70.0, 83.0, 87.0, 98.0, 111.0, 111.0, 124.0, 135.0, 148.0, 152.0, 152.0, 162.0], "stats": {"points": 162.0, "wins": 45, "draws": 5, "losses": 27, "matches": 77, "tournaments": 16, "winrate": 62.5, "tourneyStdDev": 24.6}}, {"name": "Welber Alves", "tag": "", "isBora": false, "team": "", "scores": [10.0, 20.0, 27.0, 27.0, 27.0, 27.0, 27.0, 37.0, 47.0, 57.0, 61.0, 80.0, 80.0, 90.0, 97.0, 110.0, 117.0, 124.0, 131.0, 141.0, 148.0, 159.0], "stats": {"points": 159.0, "wins": 44, "draws": 1, "losses": 37, "matches": 82, "tournaments": 17, "winrate": 54.32, "tourneyStdDev": 16.5}}, {"name": "Samuel Gomes", "tag": "Bora", "isBora": true, "team": "Bora", "scores": [13.0, 13.0, 24.0, 28.0, 39.0, 39.0, 49.0, 49.0, 50.0, 50.0, 50.0, 63.0, 63.0, 73.0, 87.0, 88.0, 98.0, 108.0, 118.0, 128.0, 142.0, 155.0], "stats": {"points": 155.0, "wins": 43, "draws": 4, "losses": 25, "matches": 72, "tournaments": 16, "winrate": 63.24, "tourneyStdDev": 32.8}}, {"name": "Joao Flecha", "tag": "", "isBora": false, "team": "", "scores": [7.0, 14.0, 18.0, 22.0, 22.0, 22.0, 29.0, 40.0, 47.0, 54.0, 64.0, 83.0, 93.0, 93.0, 93.0, 100.0, 113.0, 123.0, 123.0, 127.0, 134.0, 144.0], "stats": {"points": 144.0, "wins": 39, "draws": 1, "losses": 41, "matches": 81, "tournaments": 17, "winrate": 48.75, "tourneyStdDev": 21.3}}, {"name": "Giovanni Santin", "tag": "", "isBora": false, "team": "", "scores": [8.0, 21.0, 21.0, 28.0, 28.0, 28.0, 35.0, 39.0, 52.0, 52.0, 52.0, 71.0, 82.0, 86.0, 96.0, 109.0, 116.0, 129.0, 129.0, 136.0, 136.0, 136.0], "stats": {"points": 136.0, "wins": 37, "draws": 2, "losses": 27, "matches": 66, "tournaments": 14, "winrate": 57.81, "tourneyStdDev": 23.2}}, {"name": "Aimbere Mendonça", "tag": "", "isBora": false, "team": "", "scores": [4.0, 11.0, 15.0, 25.0, 32.0, 36.0, 43.0, 47.0, 54.0, 67.0, 74.0, 95.0, 102.0, 106.0, 107.0, 118.0, 118.0, 118.0, 125.0, 129.0, 129.0, 133.0], "stats": {"points": 133.0, "wins": 34, "draws": 2, "losses": 46, "matches": 82, "tournaments": 19, "winrate": 42.5, "tourneyStdDev": 21.9}}, {"name": "Ricardo Castro", "tag": "", "isBora": false, "team": "", "scores": [7.0, 14.0, 14.0, 14.0, 21.0, 28.0, 35.0, 42.0, 46.0, 56.0, 61.0, 74.0, 74.0, 78.0, 85.0, 85.0, 95.0, 102.0, 112.0, 112.0, 116.0, 130.0], "stats": {"points": 130.0, "wins": 35, "draws": 2, "losses": 43, "matches": 80, "tournaments": 17, "winrate": 44.87, "tourneyStdDev": 19.0}}, {"name": "Kalel Alves", "tag": "", "isBora": false, "team": "", "scores": [7.0, 14.0, 21.0, 21.0, 21.0, 21.0, 21.0, 25.0, 32.0, 36.0, 43.0, 60.0, 60.0, 67.0, 77.0, 77.0, 89.0, 96.0, 106.0, 106.0, 119.0, 123.0], "stats": {"points": 123.0, "wins": 32, "draws": 4, "losses": 36, "matches": 72, "tournaments": 15, "winrate": 47.06, "tourneyStdDev": 22.0}}, {"name": "Fabio Ancelmo", "tag": "", "isBora": false, "team": "", "scores": [0.0, 4.0, 4.0, 4.0, 11.0, 11.0, 11.0, 21.0, 34.0, 34.0, 34.0, 59.0, 69.0, 69.0, 79.0, 89.0, 89.0, 103.0, 103.0, 103.0, 111.0, 121.0], "stats": {"points": 121.0, "wins": 32, "draws": 2, "losses": 16, "matches": 50, "tournaments": 11, "winrate": 66.67, "tourneyStdDev": 18.4}}, {"name": "Pedro Medeiros", "tag": "Bora", "isBora": true, "team": "Bora", "scores": [0.0, 0.0, 0.0, 11.0, 19.0, 26.0, 36.0, 43.0, 50.0, 60.0, 60.0, 67.0, 74.0, 75.0, 76.0, 80.0, 80.0, 90.0, 97.0, 107.0, 114.0, 118.0], "stats": {"points": 118.0, "wins": 32, "draws": 2, "losses": 41, "matches": 75, "tournaments": 17, "winrate": 43.84, "tourneyStdDev": 25.3}}, {"name": "Leonardo Santiago", "tag": "", "isBora": false, "team": "", "scores": [11.0, 18.0, 22.0, 22.0, 22.0, 22.0, 23.0, 23.0, 33.0, 33.0, 37.0, 58.0, 58.0, 58.0, 58.0, 58.0, 72.0, 82.0, 82.0, 95.0, 95.0, 106.0], "stats": {"points": 106.0, "wins": 27, "draws": 4, "losses": 19, "matches": 50, "tournaments": 11, "winrate": 58.7, "tourneyStdDev": 29.1}}, {"name": "Pedro Paniago", "tag": "", "isBora": false, "team": "", "scores": [4.0, 4.0, 4.0, 4.0, 4.0, 12.0, 12.0, 12.0, 25.0, 25.0, 25.0, 52.0, 62.0, 69.0, 82.0, 92.0, 92.0, 92.0, 92.0, 92.0, 102.0, 102.0], "stats": {"points": 102.0, "wins": 26, "draws": 2, "losses": 13, "matches": 41, "tournaments": 9, "winrate": 66.67, "tourneyStdDev": 21.3}}, {"name": "Felipe Pereira", "tag": "", "isBora": false, "team": "", "scores": [13.0, 13.0, 23.0, 24.0, 24.0, 24.0, 35.0, 35.0, 35.0, 35.0, 35.0, 48.0, 55.0, 63.0, 63.0, 70.0, 70.0, 78.0, 79.0, 86.0, 93.0, 93.0], "stats": {"points": 93.0, "wins": 24, "draws": 3, "losses": 23, "matches": 50, "tournaments": 12, "winrate": 51.06, "tourneyStdDev": 26.3}}, {"name": "Marcos Teixeira", "tag": "", "isBora": false, "team": "", "scores": [10.0, 24.0, 31.0, 31.0, 31.0, 31.0, 31.0, 31.0, 31.0, 41.0, 49.0, 68.0, 75.0, 82.0, 82.0, 82.0, 82.0, 82.0, 82.0, 82.0, 82.0, 92.0], "stats": {"points": 92.0, "wins": 24, "draws": 2, "losses": 16, "matches": 42, "tournaments": 9, "winrate": 60.0, "tourneyStdDev": 15.8}}, {"name": "Tiago Rubo", "tag": "", "isBora": false, "team": "", "scores": [0.0, 10.0, 10.0, 17.0, 17.0, 21.0, 28.0, 39.0, 49.0, 59.0, 59.0, 59.0, 59.0, 59.0, 59.0, 66.0, 66.0, 66.0, 70.0, 77.0, 81.0, 91.0], "stats": {"points": 91.0, "wins": 26, "draws": 1, "losses": 30, "matches": 57, "tournaments": 12, "winrate": 46.43, "tourneyStdDev": 22.5}}, {"name": "Igor Neiva", "tag": "", "isBora": false, "team": "", "scores": [0.0, 4.0, 4.0, 4.0, 5.0, 5.0, 6.0, 6.0, 6.0, 13.0, 26.0, 39.0, 43.0, 43.0, 48.0, 55.0, 55.0, 62.0, 62.0, 78.0, 82.0, 82.0], "stats": {"points": 82.0, "wins": 21, "draws": 1, "losses": 28, "matches": 50, "tournaments": 12, "winrate": 42.86, "tourneyStdDev": 28.4}}, {"name": "Bruno Dourado", "tag": "", "isBora": false, "team": "", "scores": [0.0, 0.0, 0.0, 10.0, 17.0, 17.0, 17.0, 24.0, 24.0, 24.0, 31.0, 38.0, 45.0, 45.0, 52.0, 52.0, 59.0, 59.0, 66.0, 66.0, 66.0, 73.0], "stats": {"points": 73.0, "wins": 20, "draws": 0, "losses": 26, "matches": 46, "tournaments": 10, "winrate": 43.48, "tourneyStdDev": 13.8}}, {"name": "Kelsen Moura", "tag": "", "isBora": false, "team": "", "scores": [0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 11.0, 11.0, 11.0, 11.0, 21.0, 36.0, 36.0, 36.0, 36.0, 36.0, 36.0, 43.0, 53.0, 53.0, 60.0, 70.0], "stats": {"points": 70.0, "wins": 18, "draws": 1, "losses": 18, "matches": 37, "tournaments": 8, "winrate": 50.0, "tourneyStdDev": 20.7}}, {"name": "Victor Capanema", "tag": "", "isBora": false, "team": "", "scores": [4.0, 5.0, 15.0, 19.0, 19.0, 24.0, 34.0, 38.0, 38.0, 45.0, 45.0, 45.0, 45.0, 45.0, 45.0, 53.0, 60.0, 60.0, 60.0, 60.0, 60.0, 60.0], "stats": {"points": 60.0, "wins": 16, "draws": 2, "losses": 22, "matches": 40, "tournaments": 10, "winrate": 42.11, "tourneyStdDev": 20.6}}, {"name": "Vinicius Ferracini", "tag": "", "isBora": false, "team": "", "scores": [0.0, 0.0, 0.0, 0.0, 0.0, 11.0, 18.0, 18.0, 25.0, 27.0, 27.0, 40.0, 47.0, 47.0, 47.0, 47.0, 51.0, 55.0, 56.0, 57.0, 57.0, 60.0], "stats": {"points": 60.0, "wins": 13, "draws": 4, "losses": 26, "matches": 43, "tournaments": 11, "winrate": 33.33, "tourneyStdDev": 30.5}}, {"name": "Jonathan Melamed", "tag": "", "isBora": false, "team": "", "scores": [0.0, 11.0, 11.0, 19.0, 32.0, 32.0, 32.0, 32.0, 46.0, 46.0, 46.0, 46.0, 46.0, 46.0, 59.0, 59.0, 59.0, 59.0, 59.0, 59.0, 59.0, 59.0], "stats": {"points": 59.0, "wins": 17, "draws": 3, "losses": 3, "matches": 23, "tournaments": 5, "winrate": 85.0, "tourneyStdDev": 15.1}}, {"name": "Pedro Palhares", "tag": "", "isBora": false, "team": "", "scores": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 10.0, 17.0, 24.0, 24.0, 24.0, 24.0, 31.0, 38.0, 45.0, 55.0, 55.0, 55.0, 55.0, 55.0, 55.0], "stats": {"points": 55.0, "wins": 16, "draws": 0, "losses": 17, "matches": 33, "tournaments": 7, "winrate": 48.48, "tourneyStdDev": 13.7}}, {"name": "Pedro Miranda", "tag": "", "isBora": false, "team": "", "scores": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 13.0, 23.0, 27.0, 37.0, 38.0, 39.0, 39.0], "stats": {"points": 39.0, "wins": 11, "draws": 0, "losses": 11, "matches": 22, "tournaments": 6, "winrate": 50.0, "tourneyStdDev": 33.6}}, {"name": "Joao Oliveira", "tag": "", "isBora": false, "team": "", "scores": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 14.0, 14.0, 14.0, 14.0, 24.0, 24.0, 24.0, 24.0, 24.0, 24.0, 24.0, 24.0, 37.0, 38.0, 38.0, 38.0], "stats": {"points": 38.0, "wins": 11, "draws": 1, "losses": 5, "matches": 17, "tournaments": 4, "winrate": 68.75, "tourneyStdDev": 43.2}}, {"name": "Leo Roque", "tag": "", "isBora": false, "team": "", "scores": [0.0, 0.0, 0.0, 7.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0, 13.0, 13.0, 17.0, 20.0, 24.0, 28.0, 28.0, 36.0], "stats": {"points": 36.0, "wins": 8, "draws": 4, "losses": 26, "matches": 38, "tournaments": 8, "winrate": 23.53, "tourneyStdDev": 19.1}}, {"name": "Ricardo Valim", "tag": "", "isBora": false, "team": "", "scores": [0.0, 4.0, 5.0, 5.0, 9.0, 9.0, 9.0, 9.0, 9.0, 9.0, 9.0, 9.0, 9.0, 9.0, 9.0, 17.0, 24.0, 28.0, 28.0, 28.0, 28.0, 28.0], "stats": {"points": 28.0, "wins": 7, "draws": 1, "losses": 20, "matches": 28, "tournaments": 6, "winrate": 25.93, "tourneyStdDev": 17.4}}, {"name": "Ivan Brandao", "tag": "", "isBora": false, "team": "", "scores": [0.0, 0.0, 0.0, 0.0, 0.0, 7.0, 7.0, 7.0, 7.0, 7.0, 21.0, 21.0, 21.0, 21.0, 25.0, 25.0, 25.0, 25.0, 25.0, 25.0, 26.0, 26.0], "stats": {"points": 26.0, "wins": 7, "draws": 1, "losses": 9, "matches": 17, "tournaments": 4, "winrate": 43.75, "tourneyStdDev": 43.5}}, {"name": "Gustavo Cerqueira", "tag": "", "isBora": false, "team": "", "scores": [0.0, 4.0, 8.0, 8.0, 8.0, 8.0, 8.0, 8.0, 8.0, 8.0, 12.0, 12.0, 12.0, 12.0, 12.0, 12.0, 12.0, 16.0, 16.0, 16.0, 16.0, 16.0], "stats": {"points": 16.0, "wins": 4, "draws": 0, "losses": 15, "matches": 19, "tournaments": 4, "winrate": 21.05, "tourneyStdDev": 2.5}}, {"name": "John Magic", "tag": "", "isBora": false, "team": "", "scores": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 6.0, 6.0, 13.0, 13.0, 13.0, 13.0, 13.0, 13.0, 13.0, 13.0, 13.0, 13.0, 13.0], "stats": {"points": 13.0, "wins": 2, "draws": 1, "losses": 11, "matches": 14, "tournaments": 3, "winrate": 15.38, "tourneyStdDev": 16.8}}, {"name": "Lucas Andre", "tag": "", "isBora": false, "team": "", "scores": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 10.0, 10.0, 10.0, 10.0, 10.0, 10.0, 10.0, 10.0], "stats": {"points": 10.0, "wins": 3, "draws": 0, "losses": 2, "matches": 5, "tournaments": 1, "winrate": 60.0, "tourneyStdDev": null}}, {"name": "Lucas Madriles", "tag": "", "isBora": false, "team": "", "scores": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 10.0, 10.0, 10.0], "stats": {"points": 10.0, "wins": 3, "draws": 0, "losses": 2, "matches": 5, "tournaments": 1, "winrate": 60.0, "tourneyStdDev": null}}, {"name": "Valter Matos", "tag": "", "isBora": false, "team": "", "scores": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 10.0, 10.0], "stats": {"points": 10.0, "wins": 3, "draws": 0, "losses": 2, "matches": 5, "tournaments": 1, "winrate": 60.0, "tourneyStdDev": null}}, {"name": "Rafael Misael", "tag": "", "isBora": false, "team": "", "scores": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 4.0, 4.0, 8.0, 8.0, 8.0, 8.0, 8.0, 10.0], "stats": {"points": 10.0, "wins": 2, "draws": 1, "losses": 12, "matches": 15, "tournaments": 3, "winrate": 14.29, "tourneyStdDev": 11.5}}, {"name": "Miguel Molina", "tag": "", "isBora": false, "team": "", "scores": [7.0, 7.0, 7.0, 7.0, 7.0, 7.0, 7.0, 7.0, 7.0, 7.0, 7.0, 7.0, 7.0, 7.0, 7.0, 7.0, 7.0, 7.0, 7.0, 7.0, 7.0, 7.0], "stats": {"points": 7.0, "wins": 2, "draws": 0, "losses": 3, "matches": 5, "tournaments": 1, "winrate": 40.0, "tourneyStdDev": null}}, {"name": "Pedro Amaral", "tag": "", "isBora": false, "team": "", "scores": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 7.0, 7.0, 7.0], "stats": {"points": 7.0, "wins": 2, "draws": 0, "losses": 3, "matches": 5, "tournaments": 1, "winrate": 40.0, "tourneyStdDev": null}}, {"name": "Marcus Estrela", "tag": "", "isBora": false, "team": "", "scores": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 7.0, 7.0, 7.0, 7.0, 7.0, 7.0, 7.0, 7.0, 7.0, 7.0, 7.0], "stats": {"points": 7.0, "wins": 1, "draws": 0, "losses": 4, "matches": 5, "tournaments": 1, "winrate": 20.0, "tourneyStdDev": null}}, {"name": "Tiago Borges", "tag": "", "isBora": false, "team": "", "scores": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0], "stats": {"points": 5.0, "wins": 1, "draws": 1, "losses": 3, "matches": 5, "tournaments": 1, "winrate": 25.0, "tourneyStdDev": null}}, {"name": "Bruno Guimaraes", "tag": "", "isBora": false, "team": "", "scores": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 4.0, 4.0, 4.0, 4.0, 4.0, 4.0, 4.0, 4.0, 4.0, 4.0, 4.0, 4.0, 4.0, 4.0, 4.0, 4.0], "stats": {"points": 4.0, "wins": 1, "draws": 0, "losses": 4, "matches": 5, "tournaments": 1, "winrate": 20.0, "tourneyStdDev": null}}, {"name": "Samir Tarilonte", "tag": "", "isBora": false, "team": "", "scores": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 4.0, 4.0, 4.0, 4.0, 4.0, 4.0, 4.0, 4.0], "stats": {"points": 4.0, "wins": 1, "draws": 0, "losses": 2, "matches": 3, "tournaments": 1, "winrate": 33.33, "tourneyStdDev": null}}]};
 
     let masterData = JSON.parse(JSON.stringify(EMBEDDED_DATA));
     let appData = JSON.parse(JSON.stringify(EMBEDDED_DATA));
@@ -1317,7 +1374,7 @@
     const BAR_HEIGHT = 35;
     const BAR_GAP = 7;
     const ROW_STRIDE = BAR_HEIGHT + BAR_GAP; // 42px per rank slot
-    const BASE_DURATION_PER_WEEK = 3200; // ~3.2s per week
+    const BASE_DURATION_PER_WEEK = 6400; // ~6.4s per week at 1.0x (half of previous speed)
 
     // State
     let isPlaying = true;
@@ -1328,6 +1385,12 @@
     let lastTimestamp = null;
     let isSettlingRanks = false;
     let isRecordingVideo = false;
+    let prevRankByPlayer = new Map();
+    let top8FlashUntil = new Map();
+    let top8DropFlashUntil = new Map();
+    let top8CooldownUntil = new Map();
+    let top8SlowMoRemaining = 0;
+    let cutoffFlashUntil = 0;
     let activeMediaRecorder = null;
     let lastRecordedFile = null;
     let lastRecordedUrl = null;
@@ -1339,6 +1402,7 @@
     // DOM Elements
     const cardTitle = document.getElementById('cardTitle');
     const barsLayer = document.getElementById('barsLayer');
+    const cutoffLineEl = document.getElementById('cutoffLine');
     const axisLayer = document.getElementById('axisLayer');
     const dateWatermark = document.getElementById('dateWatermark');
     const mvpBanner = document.getElementById('mvpBanner');
@@ -1351,9 +1415,6 @@
     const iconPlay = document.getElementById('iconPlay');
     const btnHighlightBora = document.getElementById('btnHighlightBora');
     const btnToggleFormat = document.getElementById('btnToggleFormat');
-    const monthDropdownWrap = document.getElementById('monthDropdownWrap');
-    const btnMonthlyRank = document.getElementById('btnMonthlyRank');
-    const monthlyDropdownMenu = document.getElementById('monthlyDropdownMenu');
     const btnDownloadVideo = document.getElementById('btnDownloadVideo');
     const latestTournamentBadge = document.getElementById('latestTournamentBadge');
     const exportCanvas = document.getElementById('exportCanvas');
@@ -1459,148 +1520,23 @@
       latestTournamentBadge.textContent = `🗓️ Últ. torneio: ${lastDate}`;
     }
 
-    function extractAvailableMonthsFromMaster() {
-      const parsedList = parseDateListSmart(masterData.dates || []);
-      const monthMap = new Map();
-      const monthsOrder = [];
-
-      parsedList.forEach((info, weekIdx) => {
-        if (!info.month || !MONTH_NAMES_PT[info.month]) return;
-        const key = `${info.yearShort || '26'}-${String(info.month).padStart(2, '0')}`;
-        if (!monthMap.has(key)) {
-          const mMeta = MONTH_NAMES_PT[info.month];
-          const entry = {
-            key,
-            month: info.month,
-            yearShort: info.yearShort || '26',
-            fullName: mMeta.full,
-            shortName: mMeta.short,
-            fullLabel: `${mMeta.full}/${info.yearShort || '26'}`,
-            shortLabel: `${mMeta.short}/${info.yearShort || '26'}`,
-            weekIndices: []
-          };
-          monthMap.set(key, entry);
-          monthsOrder.push(entry);
-        }
-        monthMap.get(key).weekIndices.push(weekIdx);
-      });
-
-      availableMonths = monthsOrder;
-      renderMonthlyDropdownMenu();
-    }
-
-    function renderMonthlyDropdownMenu() {
-      monthlyDropdownMenu.innerHTML = '';
-
-      const allBtn = document.createElement('button');
-      allBtn.type = 'button';
-      allBtn.className = `month-menu-item ${selectedMonthKey === 'ALL' ? 'selected' : ''}`;
-      allBtn.innerHTML = `
-        <span>🏆 Rank Geral (Completo)</span>
-        <span class="month-menu-sub">${masterData.dates.length} sem.</span>
-      `;
-      bindTap(allBtn, (e) => {
-        if (e && e.stopPropagation) e.stopPropagation();
-        monthlyDropdownMenu.classList.remove('open');
-        selectRankingMode('ALL');
-      });
-      monthlyDropdownMenu.appendChild(allBtn);
-
-      if (availableMonths.length > 0) {
-        const div = document.createElement('div');
-        div.className = 'month-menu-divider';
-        monthlyDropdownMenu.appendChild(div);
-      }
-
-      availableMonths.forEach(mObj => {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = `month-menu-item ${selectedMonthKey === mObj.key ? 'selected' : ''}`;
-        const wCount = mObj.weekIndices.length;
-        const wLabel = wCount === 1 ? '1 sem.' : `${wCount} sem.`;
-        btn.innerHTML = `
-          <span>📅 ${mObj.fullLabel}</span>
-          <span class="month-menu-sub">${wLabel}</span>
-        `;
-        bindTap(btn, (e) => {
-          if (e && e.stopPropagation) e.stopPropagation();
-          monthlyDropdownMenu.classList.remove('open');
-          selectRankingMode(mObj.key);
-        });
-        monthlyDropdownMenu.appendChild(btn);
-      });
-    }
-
-    function getHeaderTitleText() {
-      if (selectedMonthKey === 'ALL') return 'Rank Modern';
-      const mObj = availableMonths.find(m => m.key === selectedMonthKey);
-      if (!mObj) return 'Rank Modern';
-      return isWideMode ? `Rank Mensal — ${mObj.fullLabel}` : `Rank Mensal (${mObj.shortLabel})`;
-    }
-
-    function selectRankingMode(modeKey, keepProgress = false) {
-      selectedMonthKey = modeKey;
+    function loadGeneralRanking(keepProgress = false) {
       const parsedMasterDates = parseDateListSmart(masterData.dates || []);
-
-      if (modeKey === 'ALL') {
-        appData = {
-          ...masterData,
-          isMonthlyMode: false,
-          isSingleWeekMonth: false,
-          activeMonthObj: null,
-          dates: [...masterData.dates],
-          DatesNormalized: parsedMasterDates.map(d => d.label),
-          ScrubberDates: parsedMasterDates.map(d => d.label),
-          players: masterData.players.map(p => ({
-            ...p,
-            scores: [...p.scores]
-          }))
-        };
-        btnMonthlyRank.textContent = '📅 Mensal ▾';
-        btnMonthlyRank.classList.remove('active');
-      } else {
-        const mObj = availableMonths.find(m => m.key === modeKey);
-        if (!mObj || mObj.weekIndices.length === 0) {
-          selectRankingMode('ALL');
-          return;
-        }
-        const firstWeekIdx = mObj.weekIndices[0];
-        const realMonthDates = mObj.weekIndices.map(idx => parsedMasterDates[idx].label);
-        const isSingleWeekMonth = realMonthDates.length === 1;
-        const monthDates = isSingleWeekMonth ? [realMonthDates[0], realMonthDates[0]] : [...realMonthDates];
-
-        const monthPlayers = masterData.players.map(p => {
-          const baseBeforeMonth = firstWeekIdx > 0 ? (p.scores[firstWeekIdx - 1] || 0) : 0;
-          const monthScores = isSingleWeekMonth ? [0] : [];
-          mObj.weekIndices.forEach(wIdx => {
-            const rawCum = p.scores[wIdx] || 0;
-            const gainedInMonth = Math.max(0, Math.round((rawCum - baseBeforeMonth) * 100) / 100);
-            monthScores.push(gainedInMonth);
-          });
-          return {
-            ...p,
-            scores: monthScores
-          };
-        });
-
-        appData = {
-          ...masterData,
-          isMonthlyMode: true,
-          isSingleWeekMonth,
-          activeMonthObj: mObj,
-          dates: monthDates,
-          DatesNormalized: monthDates,
-          ScrubberDates: realMonthDates,
-          players: monthPlayers
-        };
-
-        btnMonthlyRank.textContent = `📅 Mensal: ${mObj.shortLabel} ▾`;
-        btnMonthlyRank.classList.add('active');
-      }
-
-      cardTitle.textContent = getHeaderTitleText();
-      renderMonthlyDropdownMenu();
-
+      assignPlayerColors(masterData.players || []);
+      appData = {
+        ...masterData,
+        isMonthlyMode: false,
+        isSingleWeekMonth: false,
+        activeMonthObj: null,
+        dates: [...masterData.dates],
+        DatesNormalized: parsedMasterDates.map(d => d.label),
+        ScrubberDates: parsedMasterDates.map(d => d.label),
+        players: masterData.players.map(p => ({
+          ...p,
+          scores: [...p.scores]
+        }))
+      };
+      cardTitle.textContent = 'Rank Modern';
       if (!keepProgress) {
         progressFloat = 0;
         isPlaying = true;
@@ -1677,7 +1613,18 @@
       }
     }
 
+    function resetTop8Effects() {
+      prevRankByPlayer.clear();
+      top8FlashUntil.clear();
+      top8DropFlashUntil.clear();
+      top8CooldownUntil.clear();
+      top8SlowMoRemaining = 0;
+      cutoffFlashUntil = 0;
+      if (cutoffLineEl) cutoffLineEl.classList.remove('flash');
+    }
+
     function initChartDOM() {
+      resetTop8Effects();
       barsLayer.innerHTML = '';
       barElements.clear();
 
@@ -1700,6 +1647,7 @@
 
         const fill = document.createElement('div');
         fill.className = 'bar-fill';
+        fill.style.backgroundColor = player.color || '#d36566';
 
         const nameSpan = document.createElement('span');
         nameSpan.className = 'bar-name';
@@ -1720,10 +1668,15 @@
         shiftSpan.className = 'bar-rank-shift';
         shiftSpan.textContent = '';
 
+        const top8Tag = document.createElement('span');
+        top8Tag.className = 'bar-top8-tag';
+        top8Tag.textContent = '▲ TOP 8';
+
         fill.appendChild(nameSpan);
         scoreGroup.appendChild(scoreSpan);
         scoreGroup.appendChild(gainSpan);
         scoreGroup.appendChild(shiftSpan);
+        scoreGroup.appendChild(top8Tag);
 
         row.appendChild(rankBadge);
         row.appendChild(fill);
@@ -1880,6 +1833,7 @@
         return {
           name: p.name,
           isBora: p.isBora,
+          color: p.color || '#d36566',
           score: interpScore,
           prevScore: s0,
           nextScore: s1,
@@ -1906,8 +1860,32 @@
 
       const trackWidth = barsLayer.clientWidth || (isWideMode ? 680 : 346);
       let hasUnsettledBars = false;
+      const nowMs = performance.now();
+      const canTriggerTop8 = (!instant && isPlaying && clampedT >= 0.9 && prevRankByPlayer.size > 0);
 
       currentStandings.forEach((item, rankIndex) => {
+        const newRank = rankIndex + 1;
+        const oldRank = prevRankByPlayer.get(item.name);
+        if (canTriggerTop8 && item.score > 0 && newRank <= 8 && (oldRank === undefined || oldRank > 8)) {
+          const cd = top8CooldownUntil.get(item.name) || 0;
+          if (nowMs > cd) {
+            top8SlowMoRemaining = 3600; // 3.6s slow motion
+            top8FlashUntil.set(item.name, nowMs + 1800);
+            top8DropFlashUntil.delete(item.name);
+            top8CooldownUntil.set(item.name, nowMs + 3500);
+            cutoffFlashUntil = nowMs + 1400;
+          }
+        } else if (canTriggerTop8 && oldRank !== undefined && oldRank <= 8 && newRank > 8) {
+          const cd = top8CooldownUntil.get(item.name) || 0;
+          if (nowMs > cd) {
+            top8DropFlashUntil.set(item.name, nowMs + 1800);
+            top8FlashUntil.delete(item.name);
+            top8CooldownUntil.set(item.name, nowMs + 3500);
+          }
+        }
+        if (item.score > 0) {
+          prevRankByPlayer.set(item.name, newRank);
+        }
         const dom = barElements.get(item.name);
         if (!dom) return;
 
@@ -1966,12 +1944,26 @@
         const fittedFont = Math.max(10.0, Math.min(maxFontSize, idealFont));
         dom.nameSpan.style.fontSize = `${fittedFont.toFixed(1)}px`;
 
+        const isTop8Flash = (top8FlashUntil.get(item.name) || 0) > nowMs;
+        const isTop8DropFlash = !isTop8Flash && ((top8DropFlashUntil.get(item.name) || 0) > nowMs);
+        dom.row.classList.toggle('top8-flash', isTop8Flash);
+        dom.row.classList.toggle('top8-drop-flash', isTop8DropFlash);
+        const tagEl = dom.row.querySelector('.bar-top8-tag');
+        if (tagEl) {
+          if (isTop8Flash && tagEl.textContent !== '▲ TOP 8') tagEl.textContent = '▲ TOP 8';
+          else if (isTop8DropFlash && tagEl.textContent !== '▼ TOP 8') tagEl.textContent = '▼ TOP 8';
+        }
+        item.isTop8Flash = isTop8Flash;
+        item.isTop8DropFlash = isTop8DropFlash;
         dom.row.style.opacity = isVisible ? '1' : '0';
         dom.row.style.pointerEvents = isVisible ? 'auto' : 'none';
 
 
       });
 
+      if (cutoffLineEl) {
+        cutoffLineEl.classList.toggle('flash', cutoffFlashUntil > nowMs);
+      }
       isSettlingRanks = hasUnsettledBars;
 
       if (isRecordingVideo) {
@@ -2210,25 +2202,22 @@
         pmHistoryTitle.textContent = 'Histórico Semana a Semana';
       }
 
-      pmWinrate.textContent = `${wr.toFixed(2).replace('.', ',')}%`;
+      const tStd = st.tourneyStdDev;
+      if (tStd !== null && tStd !== undefined && !isNaN(Number(tStd))) {
+        pmWinrate.textContent = `${wr.toFixed(1).replace('.', ',')}% ± ${Number(tStd).toFixed(1).replace('.', ',')}%`;
+      } else {
+        pmWinrate.textContent = `${wr.toFixed(1).replace('.', ',')}%`;
+      }
       pmWinrateBar.style.width = `${Math.min(100, Math.max(0, wr))}%`;
 
       pmRecord.textContent = `${wins}V - ${draws}E - ${losses}D`;
       pmMatchesSub.textContent = `${matches} partidas registradas`;
 
-      let bestGain = 0;
-      let bestDate = '-';
-      player.scores.forEach((sc, idx) => {
-        const prev = idx > 0 ? (player.scores[idx - 1] || 0) : 0;
-        const g = Math.round(sc - prev);
-        if (g > bestGain) {
-          bestGain = g;
-          bestDate = appData.DatesNormalized[idx] || appData.dates[idx] || '';
-        }
-      });
-
-      pmTournaments.textContent = `${tourneys} torneios`;
-      pmBestWeekSub.textContent = bestGain > 0 ? `Melhor semana: +${bestGain} pts (${bestDate})` : 'Sem pontos no período';
+      const avgPtsPerTourney = tourneys > 0 ? (finalScore / tourneys) : 0;
+      pmTournaments.textContent = `${tourneys} torneio${tourneys === 1 ? '' : 's'}`;
+      pmBestWeekSub.textContent = tourneys > 0
+        ? `Média: ${avgPtsPerTourney.toFixed(1).replace('.', ',')} pts/torneio`
+        : 'Sem torneios registrados';
 
       const chartPoints = [];
       const maxPlayerScore = Math.max(1, finalScore);
@@ -2253,7 +2242,7 @@
         });
 
         const pctBar = Math.min(100, Math.round((cur / maxPlayerScore) * 100));
-        const barColor = (highlightBoraColor && player.isBora) ? '#46b9ac' : '#d36566';
+        const barColor = player.color || '#d36566';
         const posHtml = rAtWeek
           ? `#${rAtWeek} <span class="${diffClass}">(${diffLabel})</span>`
           : `- <span class="${diffClass}">(${diffLabel})</span>`;
@@ -2298,22 +2287,12 @@
         exportCanvas.width = 720;
         exportCanvas.height = 1280;
       }
-      cardTitle.textContent = getHeaderTitleText();
+      cardTitle.textContent = 'Rank Modern';
       buildScrubberTicks();
       renderFrame(progressFloat, true);
     });
 
-    // Toggle Monthly Dropdown Menu
-    bindTap(btnMonthlyRank, (e) => {
-      if (e && e.stopPropagation) e.stopPropagation();
-      monthlyDropdownMenu.classList.toggle('open');
-    });
 
-    document.addEventListener('click', (e) => {
-      if (monthDropdownWrap && !monthDropdownWrap.contains(e.target)) {
-        monthlyDropdownMenu.classList.remove('open');
-      }
-    });
 
     // 2D Canvas renderer for video export
     function drawRaceCardToCanvas(clampedT, currentStandings, maxScore, activeDateStr, totalPct, mvpText, idx0) {
@@ -2340,7 +2319,7 @@
       ctx.lineTo(W, 46);
       ctx.stroke();
 
-      const headerTitleStr = getHeaderTitleText();
+      const headerTitleStr = 'Rank Modern';
       ctx.fillStyle = '#ffffff';
       ctx.font = `700 ${isWideMode ? 18 : 16.5}px ${monoFont}`;
       ctx.textAlign = 'left';
@@ -2414,8 +2393,34 @@
         ctx.textBaseline = 'middle';
         ctx.fillText(`${rankNum}º`, xLeft - 5, y + BAR_HEIGHT / 2 + 0.5);
 
-        ctx.fillStyle = (highlightBoraColor && item.isBora) ? '#46b9ac' : '#d36566';
+        ctx.fillStyle = item.color || '#d36566';
         ctx.fillRect(xLeft, y, barW, BAR_HEIGHT);
+
+        if (highlightBoraColor && item.isBora) {
+          ctx.save();
+          ctx.strokeStyle = '#facc15';
+          ctx.lineWidth = 2.5;
+          ctx.strokeRect(xLeft + 1.25, y + 1.25, Math.max(1, barW - 2.5), BAR_HEIGHT - 2.5);
+          ctx.restore();
+        }
+
+        if (item.isTop8Flash) {
+          ctx.save();
+          ctx.shadowColor = 'rgba(34, 197, 94, 0.9)';
+          ctx.shadowBlur = 14;
+          ctx.strokeStyle = '#4ade80';
+          ctx.lineWidth = 2.5;
+          ctx.strokeRect(xLeft + 1.25, y + 1.25, Math.max(1, barW - 2.5), BAR_HEIGHT - 2.5);
+          ctx.restore();
+        } else if (item.isTop8DropFlash) {
+          ctx.save();
+          ctx.shadowColor = 'rgba(239, 68, 68, 0.9)';
+          ctx.shadowBlur = 14;
+          ctx.strokeStyle = '#f87171';
+          ctx.lineWidth = 2.5;
+          ctx.strokeRect(xLeft + 1.25, y + 1.25, Math.max(1, barW - 2.5), BAR_HEIGHT - 2.5);
+          ctx.restore();
+        }
 
         ctx.save();
         ctx.beginPath();
@@ -2443,11 +2448,31 @@
         const scoreStr = String(item.displayScore);
         ctx.fillText(scoreStr, xLeft + barW + 6, y + BAR_HEIGHT / 2 + 0.5);
 
+        let extraOffset = 0;
         if (item.weeklyGain > 0) {
           const scoreWidth = ctx.measureText(scoreStr).width;
+          const gainTxt = `+${item.weeklyGain}`;
           ctx.fillStyle = '#4ade80';
           ctx.font = `700 11px ${monoFont}`;
-          ctx.fillText(`+${item.weeklyGain}`, xLeft + barW + 6 + scoreWidth + 4, y + BAR_HEIGHT / 2 + 0.5);
+          ctx.fillText(gainTxt, xLeft + barW + 6 + scoreWidth + 4, y + BAR_HEIGHT / 2 + 0.5);
+          extraOffset = scoreWidth + ctx.measureText(gainTxt).width + 8;
+        } else {
+          extraOffset = ctx.measureText(scoreStr).width + 4;
+        }
+
+        if (item.isTop8Flash || item.isTop8DropFlash) {
+          const badgeX = xLeft + barW + 6 + extraOffset;
+          const badgeY = y + BAR_HEIGHT / 2 - 8;
+          const isEnter = item.isTop8Flash;
+          ctx.save();
+          ctx.fillStyle = isEnter ? '#4ade80' : '#ef4444';
+          ctx.fillRect(badgeX, badgeY, 50, 16);
+          ctx.fillStyle = isEnter ? '#052e16' : '#ffffff';
+          ctx.font = `800 9.5px ${monoFont}`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(isEnter ? '▲ TOP 8' : '▼ TOP 8', badgeX + 25, y + BAR_HEIGHT / 2 + 0.5);
+          ctx.restore();
         }
 
         ctx.restore();
@@ -2471,9 +2496,14 @@
       }
 
       const cutoffY = stageTop + 370.5;
+      const isCutoffFlash = cutoffFlashUntil > performance.now();
       ctx.save();
-      ctx.strokeStyle = '#dba74e';
-      ctx.lineWidth = 2;
+      if (isCutoffFlash) {
+        ctx.shadowColor = 'rgba(250, 204, 21, 0.85)';
+        ctx.shadowBlur = 10;
+      }
+      ctx.strokeStyle = isCutoffFlash ? '#fde047' : '#dba74e';
+      ctx.lineWidth = isCutoffFlash ? 2.5 : 2;
       ctx.setLineDash([6, 5]);
       ctx.beginPath();
       ctx.moveTo(6, cutoffY);
@@ -2611,6 +2641,7 @@
       isRecordingVideo = true;
       window.__finalHoldActive = false;
 
+      resetTop8Effects();
       progressFloat = 0;
       isPlaying = false;
       renderFrame(0, true);
@@ -2655,8 +2686,7 @@
 
         const suffix = isWideMode ? 'wide' : 'mobile';
         const boraTag = highlightBoraColor ? '_bora' : '';
-        const monthTag = selectedMonthKey === 'ALL' ? '' : `_mensal_${selectedMonthKey.replace('-', '_')}`;
-        const fileName = `rank_modern_race${monthTag}_${suffix}${boraTag}.${config.ext}`;
+        const fileName = `rank_modern_race_${suffix}${boraTag}.${config.ext}`;
 
         try {
           lastRecordedFile = new File([blob], fileName, { type: blobType });
@@ -2731,7 +2761,14 @@
       let needsRender = false;
 
       if (isPlaying && appData.dates.length > 1) {
-        const step = (dt / BASE_DURATION_PER_WEEK) * speedMultiplier;
+        let slowMoFactor = 1.0;
+        if (top8SlowMoRemaining > 0) {
+          // Smoothly ease from 0.35x back to 1.0x over 1.4s
+          const progressOut = 1 - Math.min(1, top8SlowMoRemaining / 3600);
+          slowMoFactor = 0.35 + (0.65 * Math.pow(progressOut, 2));
+          top8SlowMoRemaining = Math.max(0, top8SlowMoRemaining - dt);
+        }
+        const step = (dt / BASE_DURATION_PER_WEEK) * speedMultiplier * slowMoFactor;
         progressFloat += step;
         needsRender = true;
 
@@ -2779,6 +2816,7 @@
 
     bindTap(playPauseBtn, () => {
       if (!isPlaying && progressFloat >= appData.dates.length - 1) {
+        resetTop8Effects();
         progressFloat = 0;
         renderFrame(0, true);
       }
@@ -2798,6 +2836,7 @@
         clientX = e.changedTouches[0].clientX;
       }
       const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+      resetTop8Effects();
       progressFloat = ratio * Math.max(0, appData.dates.length - 1);
       renderFrame(progressFloat, true);
     }
@@ -2976,18 +3015,23 @@
 
       masterData.players.forEach(p => {
         const st = liveStats.get(p.name.toLowerCase());
-        if (st) p.stats = st;
+        if (st) {
+          st.tourneyStdDev = (p.stats && p.stats.tourneyStdDev !== undefined) ? p.stats.tourneyStdDev : null;
+          p.stats = st;
+        }
       });
       appData.players.forEach(p => {
         const st = liveStats.get(p.name.toLowerCase());
-        if (st) p.stats = st;
+        if (st) {
+          st.tourneyStdDev = (p.stats && p.stats.tourneyStdDev !== undefined) ? p.stats.tourneyStdDev : null;
+          p.stats = st;
+        }
       });
     }
 
-    // Initialize dynamic months, latest tournament badge & start animation
+    // Initialize latest tournament badge, general ranking & start animation
     updateLatestTournamentBadge();
-    extractAvailableMonthsFromMaster();
-    selectRankingMode('ALL', true);
+    loadGeneralRanking(true);
     requestAnimationFrame(animationLoop);
 
     // Silent live update on load if online and sheet is shared
@@ -2997,12 +3041,57 @@
         masterData.dates = parsed.dates;
         masterData.players = parsed.players;
         updateLatestTournamentBadge();
-        extractAvailableMonthsFromMaster();
-        selectRankingMode(selectedMonthKey, true);
+        loadGeneralRanking(true);
         return fetchFromGoogleSheetsJSONP(masterData.spreadsheetId, 'RANKING_MODERN');
       })
       .then(rmTable => {
         mergeLiveRankingModernStats(rmTable);
+        return fetchFromGoogleSheetsJSONP(masterData.spreadsheetId, 'DADOS_TORNEIO');
+      })
+      .then(dtTable => {
+        if (!dtTable || !dtTable.rows) return;
+        const byPlayer = new Map();
+        dtTable.rows.forEach(r => {
+          const c = r.c || [];
+          const fmt = c[0] && c[0].v ? String(c[0].v).trim().toUpperCase() : '';
+          if (fmt !== 'MODERN') return;
+          const rawD = c[2] ? String(c[2].f || c[2].v || '').trim() : '';
+          const pName = c[4] && c[4].v ? String(c[4].v).trim().toLowerCase() : '';
+          const vde = c[7] && c[7].v ? String(c[7].v).trim().replace(/-/g, '/') : '';
+          const parts = vde.split('/');
+          if (!rawD || !pName || parts.length !== 3) return;
+          const tw = parseInt(parts[0], 10);
+          const tl = parseInt(parts[1], 10);
+          if (isNaN(tw) || isNaN(tl)) return;
+          if (!byPlayer.has(pName)) byPlayer.set(pName, new Map());
+          const dMap = byPlayer.get(pName);
+          const prev = dMap.get(rawD) || [0, 0];
+          dMap.set(rawD, [prev[0] + tw, prev[1] + tl]);
+        });
+
+        const stdMap = new Map();
+        byPlayer.forEach((dMap, pKey) => {
+          const wrs = [];
+          dMap.forEach(([tw, tl]) => {
+            if (tw + tl > 0) wrs.push((tw / (tw + tl)) * 100);
+          });
+          if (wrs.length >= 2) {
+            const mean = wrs.reduce((a, b) => a + b, 0) / wrs.length;
+            const variance = wrs.reduce((a, b) => a + Math.pow(b - mean, 2), 0) / (wrs.length - 1);
+            stdMap.set(pKey, Math.round(Math.sqrt(variance) * 10) / 10);
+          } else {
+            stdMap.set(pKey, null);
+          }
+        });
+
+        [masterData.players, appData.players].forEach(list => {
+          list.forEach(p => {
+            const key = p.name.toLowerCase();
+            if (stdMap.has(key) && p.stats) {
+              p.stats.tourneyStdDev = stdMap.get(key);
+            }
+          });
+        });
       })
       .catch(() => {
         // Keep embedded PRI_Teste data seamlessly
