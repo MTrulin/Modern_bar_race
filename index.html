@@ -2732,16 +2732,21 @@
         const scoreStr = String(item.displayScore);
         ctx.fillText(scoreStr, xLeft + barW + 6, y + BAR_HEIGHT / 2 + 0.5);
 
-        let extraOffset = 0;
+        let extraOffset = ctx.measureText(scoreStr).width + 4;
         if (item.weeklyGain > 0) {
-          const scoreWidth = ctx.measureText(scoreStr).width;
           const gainTxt = `+${item.weeklyGain}`;
           ctx.fillStyle = '#4ade80';
           ctx.font = `700 11px ${monoFont}`;
-          ctx.fillText(gainTxt, xLeft + barW + 6 + scoreWidth + 4, y + BAR_HEIGHT / 2 + 0.5);
-          extraOffset = scoreWidth + ctx.measureText(gainTxt).width + 8;
-        } else {
-          extraOffset = ctx.measureText(scoreStr).width + 4;
+          ctx.fillText(gainTxt, xLeft + barW + 6 + extraOffset, y + BAR_HEIGHT / 2 + 0.5);
+          extraOffset += ctx.measureText(gainTxt).width + 4;
+        }
+
+        if (item.rankDelta !== 0) {
+          const shiftTxt = item.rankDelta > 0 ? `▲${item.rankDelta}` : `▼${Math.abs(item.rankDelta)}`;
+          ctx.fillStyle = item.rankDelta > 0 ? '#5eead4' : '#fda4af';
+          ctx.font = `700 10px ${monoFont}`;
+          ctx.fillText(shiftTxt, xLeft + barW + 6 + extraOffset, y + BAR_HEIGHT / 2 + 0.5);
+          extraOffset += ctx.measureText(shiftTxt).width + 4;
         }
 
         if (item.isTop8Flash || item.isTop8DropFlash) {
