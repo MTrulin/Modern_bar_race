@@ -1139,6 +1139,9 @@
     <button type="button" class="btn-tool btn-video" id="btnDownloadVideo" title="Gravar e baixar o vídeo completo da animação">
       ⬇ Baixar Vídeo
     </button>
+    <button type="button" class="btn-tool" id="btnSnapshotPng" title="Tirar uma foto PNG deste momento exato da corrida">
+      📷 PNG
+    </button>
     <span class="latest-date-badge" id="latestTournamentBadge" title="Última data de torneio registrada na planilha">
       🗓️ Últ.: 26/11/26
     </span>
@@ -1378,6 +1381,7 @@
     let lastTimestamp = null;
     let isSettlingRanks = false;
     let isRecordingVideo = false;
+    let forceDrawCanvasOnce = false;
     let prevRankByPlayer = new Map();
     let top8FlashUntil = new Map();
     let top8DropFlashUntil = new Map();
@@ -1408,6 +1412,7 @@
     const iconPlay = document.getElementById('iconPlay');
     const btnToggleFormat = document.getElementById('btnToggleFormat');
     const btnDownloadVideo = document.getElementById('btnDownloadVideo');
+    const btnSnapshotPng = document.getElementById('btnSnapshotPng');
     const latestTournamentBadge = document.getElementById('latestTournamentBadge');
     const exportCanvas = document.getElementById('exportCanvas');
     const speedSelect = document.getElementById('speedSelect');
@@ -1960,8 +1965,9 @@
       }
       isSettlingRanks = hasUnsettledBars;
 
-      if (isRecordingVideo) {
+      if (isRecordingVideo || forceDrawCanvasOnce) {
         drawRaceCardToCanvas(clampedT, currentStandings, maxScore, activeDateStr, totalPct, targetMvpText, idx0);
+        forceDrawCanvasOnce = false;
       }
     }
 
@@ -3002,6 +3008,30 @@
     }
 
     bindTap(btnDownloadVideo, startOrStopVideoExport);
+
+    function captureRaceSnapshotPng() {
+      forceDrawCanvasOnce = true;
+      renderFrame(progressFloat, false);
+
+      const dateSlug = (dateWatermark.textContent || 'rank').replace(/[^0-9a-zA-Z]+/g, '_');
+      const suffix = isWideMode ? 'wide' : 'mobile';
+      const fileName = `rank_modern_${dateSlug}_${suffix}.png`;
+
+      exportCanvas.toBlob((blob) => {
+        if (!blob) return;
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = fileName;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+      }, 'image/png');
+    }
+
+    bindTap(btnSnapshotPng, captureRaceSnapshotPng);
+
 
     bindTap(btnCloseVideoModal, () => videoReadyModal.classList.remove('open'));
     videoReadyModal.addEventListener('click', (e) => {
