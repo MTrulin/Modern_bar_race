@@ -340,6 +340,15 @@
       transform: translateX(-50%) translateY(0);
     }
 
+    body.modal-open {
+      position: fixed;
+      left: 0;
+      right: 0;
+      width: 100%;
+      overflow: hidden;
+      overscroll-behavior: none;
+    }
+
     /* Player Modal */
     .modal-backdrop {
       position: fixed;
@@ -351,6 +360,8 @@
       justify-content: center;
       padding: 14px;
       z-index: 60;
+      overscroll-behavior: contain;
+      touch-action: none;
     }
     .modal-backdrop.open { display: flex; }
     .modal-box {
@@ -404,6 +415,9 @@
     .modal-body {
       padding: 14px 16px 16px;
       overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      overscroll-behavior: contain;
+      touch-action: pan-y;
       display: flex;
       flex-direction: column;
       gap: 14px;
@@ -465,8 +479,6 @@
       display: block;
     }
     .history-list {
-      max-height: 260px;
-      overflow-y: auto;
       border-top: 1px solid #1e293b;
     }
     .sem-table-head, .history-row {
@@ -1729,27 +1741,34 @@
         `;
       }).join('');
 
+      if (!document.body.classList.contains('modal-open')) {
+        state.savedScrollY = window.scrollY || window.pageYOffset || 0;
+        document.body.style.top = `-${state.savedScrollY}px`;
+        document.body.classList.add('modal-open');
+      }
       playerModal.classList.add('open');
+      const modalBodyEl = playerModal.querySelector('.modal-body');
+      if (modalBodyEl) modalBodyEl.scrollTop = 0;
 
       // Size & draw distance chart
       const dpr = window.devicePixelRatio || 1;
       const rect = distCanvas.getBoundingClientRect();
-      const cw = Math.max(300, Math.round(rect.width));
-      const ch = Math.max(150, Math.round(rect.height));
+      const cw = Math.max(260, Math.round(rect.width));
+      const ch = Math.max(135, Math.round(rect.height));
       distCanvas.width = cw * dpr;
       distCanvas.height = ch * dpr;
       const dCtx = distCanvas.getContext('2d');
       dCtx.scale(dpr, dpr);
       drawDistanceChart(dCtx, cw, ch, distSeries);
-
-      // Auto-scroll weekly history to the bottom (most recent stage)
-      requestAnimationFrame(() => {
-        mHistoryList.scrollTop = mHistoryList.scrollHeight;
-      });
     }
 
     function closePlayerModal() {
       playerModal.classList.remove('open');
+      if (document.body.classList.contains('modal-open')) {
+        document.body.classList.remove('modal-open');
+        document.body.style.top = '';
+        window.scrollTo(0, state.savedScrollY || 0);
+      }
       state.selectedPlayerIdx = null;
     }
 
