@@ -165,6 +165,20 @@
       transition: background 0.15s, border-color 0.15s, transform 0.1s;
     }
     .btn:hover { background: #24324d; border-color: #3b527a; }
+    .period-select {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 5px 8px;
+      font-size: 0.74rem;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+      outline: none;
+      max-width: 175px;
+    }
+    .period-select:hover, .period-select:focus { border-color: var(--accent); }
     .btn:active { transform: scale(0.98); }
     .btn-primary {
       background: linear-gradient(135deg, #0284c7, #2563eb);
@@ -508,6 +522,25 @@
 
       <div class="toolbar">
         <div class="toolbar-group">
+          <select id="periodSelect" class="period-select" aria-label="Período da corrida">
+            <option value="ALL">📅 2023–2026 (Todos)</option>
+            <optgroup label="Por Ano">
+              <option value="2023">Ano 2023</option>
+              <option value="2024">Ano 2024</option>
+              <option value="2025">Ano 2025</option>
+              <option value="2026">Ano 2026</option>
+            </optgroup>
+            <optgroup label="Por Semestre">
+              <option value="1S2023">1S2023</option>
+              <option value="2S2023">2S2023</option>
+              <option value="1S2024">1S2024</option>
+              <option value="2S2024">2S2024</option>
+              <option value="1S2025">1S2025</option>
+              <option value="2S2025">2S2025</option>
+              <option value="1S2026">1S2026</option>
+              <option value="2S2026">2S2026</option>
+            </optgroup>
+          </select>
           <button type="button" class="btn" id="modeBtn">📱 Modo Celular</button>
           <button type="button" class="btn" id="speedBtn">Vel.: 1.0x</button>
           <button type="button" class="btn" id="videoBtn">⬇ Baixar Vídeo</button>
@@ -620,9 +653,9 @@
 
     // Precompute full cumulative matrices & per-week rankings
     const PLAYERS = RAW_DATA.players;
-    const WEEKS = RAW_DATA.weeks;
+    const ALL_WEEKS = RAW_DATA.weeks;
     const NUM_PLAYERS = PLAYERS.length;
-    const NUM_WEEKS = WEEKS.length;
+    const FULL_NUM_WEEKS = ALL_WEEKS.length;
     const TOP_N = 15;
 
     // Color palette (deterministic per player name)
@@ -645,77 +678,104 @@
       return PALETTE[h % PALETTE.length];
     });
 
-    // Build cumulative scores [week][playerIdx], ranks [week][playerIdx], weekly gains, MVPs, top8Cut
-    const cumScores = new Array(NUM_WEEKS);
-    const weekRanks = new Array(NUM_WEEKS);
-    const weekGains = new Array(NUM_WEEKS);
-    const weekTop8Cut = new Float64Array(NUM_WEEKS);
-    const weekMaxVal = new Float64Array(NUM_WEEKS);
-    const weekHasTop8Change = new Uint8Array(NUM_WEEKS);
-    const weekMvps = new Array(NUM_WEEKS);
-    const yearStartIdx = {};
+    function buildTimeline(weeksSubset) {
+      const nW = weeksSubset.length;
+      const cScores = new Array(nW);
+      const wRanks = new Array(nW);
+      const wGains = new Array(nW);
+      const wTop8Cut = new Float64Array(nW);
+      const wMaxVal = new Float64Array(nW);
+      const wHasTop8 = new Uint8Array(nW);
+      const wMvps = new Array(nW);
+      const yrStart = {};
 
-    const running = new Int32Array(NUM_PLAYERS);
-    for (let w = 0; w < NUM_WEEKS; w++) {
-      const [dateStr, sem, entries] = WEEKS[w];
-      const yr = dateStr.slice(-2);
-      if (yearStartIdx[yr] === undefined) yearStartIdx[yr] = w;
+      const running = new Int32Array(NUM_PLAYERS);
+      for (let w = 0; w < nW; w++) {
+        const [dateStr, sem, entries] = weeksSubset[w];
+        const yr = dateStr.slice(-2);
+        if (yrStart[yr] === undefined) yrStart[yr] = w;
 
-      const gainsMap = new Map();
-      let maxGain = 0;
-      for (let i = 0; i < entries.length; i++) {
-        const [pIdx, g] = entries[i];
-        running[pIdx] += g;
-        gainsMap.set(pIdx, (gainsMap.get(pIdx) || 0) + g);
-        if (g > maxGain) maxGain = g;
-      }
-      weekGains[w] = gainsMap;
-
-      const mvpNames = [];
-      for (const [pIdx, g] of gainsMap.entries()) {
-        if (g === maxGain && maxGain > 0) mvpNames.push(PLAYERS[pIdx].name);
-      }
-      weekMvps[w] = { names: mvpNames, pts: maxGain };
-
-      const snap = new Int32Array(running);
-      cumScores[w] = snap;
-
-      // Sort all players with score > 0
-      const active = [];
-      for (let p = 0; p < NUM_PLAYERS; p++) {
-        if (snap[p] > 0) active.push(p);
-      }
-      active.sort((a, b) => (snap[b] - snap[a]) || PLAYERS[a].name.localeCompare(PLAYERS[b].name));
-
-      const ranks = new Int16Array(NUM_PLAYERS);
-      ranks.fill(999);
-      for (let r = 0; r < active.length; r++) {
-        ranks[active[r]] = r + 1;
-      }
-      weekRanks[w] = ranks;
-      weekMaxVal[w] = active.length ? Math.max(10, snap[active[0]]) : 10;
-      weekTop8Cut[w] = active.length >= 8 ? snap[active[7]] : (active.length ? snap[active[active.length - 1]] : 0);
-      if (w > 0 && active.length >= 9) {
-        const prevR = weekRanks[w - 1];
-        let changed = 0;
-        for (let p = 0; p < NUM_PLAYERS; p++) {
-          if ((prevR[p] > 8 && ranks[p] <= 8) || (prevR[p] <= 8 && ranks[p] > 8 && prevR[p] < 900)) {
-            changed = 1;
-            break;
-          }
+        const gainsMap = new Map();
+        let maxGain = 0;
+        for (let i = 0; i < entries.length; i++) {
+          const [pIdx, g] = entries[i];
+          running[pIdx] += g;
+          gainsMap.set(pIdx, (gainsMap.get(pIdx) || 0) + g);
+          if (g > maxGain) maxGain = g;
         }
-        weekHasTop8Change[w] = changed;
+        wGains[w] = gainsMap;
+
+        const mvpNames = [];
+        for (const [pIdx, g] of gainsMap.entries()) {
+          if (g === maxGain && maxGain > 0) mvpNames.push(PLAYERS[pIdx].name);
+        }
+        wMvps[w] = { names: mvpNames, pts: maxGain };
+
+        const snap = new Int32Array(running);
+        cScores[w] = snap;
+
+        const active = [];
+        for (let p = 0; p < NUM_PLAYERS; p++) {
+          if (snap[p] > 0) active.push(p);
+        }
+        active.sort((a, b) => (snap[b] - snap[a]) || PLAYERS[a].name.localeCompare(PLAYERS[b].name));
+
+        const ranks = new Int16Array(NUM_PLAYERS);
+        ranks.fill(999);
+        for (let r = 0; r < active.length; r++) {
+          ranks[active[r]] = r + 1;
+        }
+        wRanks[w] = ranks;
+        wMaxVal[w] = active.length ? Math.max(10, snap[active[0]]) : 10;
+        wTop8Cut[w] = active.length >= 8 ? snap[active[7]] : (active.length ? snap[active[active.length - 1]] : 0);
+        if (w > 0 && active.length >= 9) {
+          const prevR = wRanks[w - 1];
+          let changed = 0;
+          for (let p = 0; p < NUM_PLAYERS; p++) {
+            if ((prevR[p] > 8 && ranks[p] <= 8) || (prevR[p] <= 8 && ranks[p] > 8 && prevR[p] < 900)) {
+              changed = 1;
+              break;
+            }
+          }
+          wHasTop8[w] = changed;
+        }
       }
+      return {
+        weeks: weeksSubset,
+        numWeeks: nW,
+        cumScores: cScores,
+        weekRanks: wRanks,
+        weekGains: wGains,
+        weekTop8Cut: wTop8Cut,
+        weekMaxVal: wMaxVal,
+        weekHasTop8Change: wHasTop8,
+        weekMvps: wMvps,
+        yearStartIdx: yrStart
+      };
     }
 
-    // Final rank map
-    const finalRanks = weekRanks[NUM_WEEKS - 1];
+    // Full 4-year series (always used for Player Detail Modal & Search)
+    const FULL_TL = buildTimeline(ALL_WEEKS);
+    const finalRanks = FULL_TL.weekRanks[FULL_TL.numWeeks - 1];
     const sortedPlayersFinal = PLAYERS.map((p, i) => ({ ...p, idx: i, finalRank: finalRanks[i] }))
       .sort((a, b) => a.finalRank - b.finalRank);
+
+    // Active race series (changes dynamically when user selects a year or semester)
+    let WEEKS = FULL_TL.weeks;
+    let NUM_WEEKS = FULL_TL.numWeeks;
+    let cumScores = FULL_TL.cumScores;
+    let weekRanks = FULL_TL.weekRanks;
+    let weekGains = FULL_TL.weekGains;
+    let weekTop8Cut = FULL_TL.weekTop8Cut;
+    let weekMaxVal = FULL_TL.weekMaxVal;
+    let weekHasTop8Change = FULL_TL.weekHasTop8Change;
+    let weekMvps = FULL_TL.weekMvps;
+    let yearStartIdx = FULL_TL.yearStartIdx;
 
     // App State
     const SPEEDS = [0.5, 1.0, 1.5, 2.0, 3.0];
     let state = {
+      period: 'ALL',
       progress: NUM_WEEKS - 1, // Start at latest date (03/12/26) so full 4-year Top 15 is immediately visible
       playing: false,
       speedIdx: 1, // 1.0x
@@ -767,6 +827,8 @@
     const restartBtn = document.getElementById('restartBtn');
     const prevBtn = document.getElementById('prevBtn');
     const nextBtn = document.getElementById('nextBtn');
+    const periodSelect = document.getElementById('periodSelect');
+    const yearPillsWrap = document.getElementById('yearPills');
     const modeBtn = document.getElementById('modeBtn');
     const speedBtn = document.getElementById('speedBtn');
     const videoBtn = document.getElementById('videoBtn');
@@ -878,7 +940,8 @@
       targetCtx.font = `800 ${isMobile ? 26 : 26}px Inter, system-ui, sans-serif`;
       targetCtx.textAlign = 'left';
       targetCtx.textBaseline = 'middle';
-      targetCtx.fillText('Ranking Modern Inside: 2023-2026', padL, isMobile ? 34 : 32);
+      const periodTitle = state.period === 'ALL' ? '2023-2026' : state.period;
+      targetCtx.fillText(`Ranking Modern Inside: ${periodTitle}`, padL, isMobile ? 34 : 32);
 
       targetCtx.fillStyle = '#94a3b8';
       targetCtx.font = `600 ${isMobile ? 16 : 14}px Inter, system-ui, sans-serif`;
@@ -1263,6 +1326,46 @@
       });
     });
 
+    function applyPeriod(periodKey) {
+      stopLoop();
+      if (state.recording) stopVideoRecording();
+      state.period = periodKey;
+      let subset;
+      if (periodKey === 'ALL') {
+        subset = ALL_WEEKS;
+      } else if (/^\d{4}$/.test(periodKey)) {
+        subset = ALL_WEEKS.filter(w => w[1].endsWith(periodKey));
+      } else {
+        subset = ALL_WEEKS.filter(w => w[1] === periodKey);
+      }
+      const tl = periodKey === 'ALL' ? FULL_TL : buildTimeline(subset);
+      WEEKS = tl.weeks;
+      NUM_WEEKS = tl.numWeeks;
+      cumScores = tl.cumScores;
+      weekRanks = tl.weekRanks;
+      weekGains = tl.weekGains;
+      weekTop8Cut = tl.weekTop8Cut;
+      weekMaxVal = tl.weekMaxVal;
+      weekHasTop8Change = tl.weekHasTop8Change;
+      weekMvps = tl.weekMvps;
+      yearStartIdx = tl.yearStartIdx;
+
+      state.progress = NUM_WEEKS - 1;
+      timelineSlider.max = String(Math.max(0, NUM_WEEKS - 1));
+      timelineSlider.value = String(state.progress);
+      lastDateBadge.textContent = `🗓️ Últ.: ${WEEKS[NUM_WEEKS - 1][0]}`;
+      const periodLabel = periodKey === 'ALL' ? 'Acumulado 2023–2026' : `Período ${periodKey}`;
+      headerMeta.textContent = `${NUM_WEEKS} etapas · ${periodLabel}`;
+      yearPillsWrap.style.display = periodKey === 'ALL' ? 'flex' : 'none';
+      playBtn.textContent = '▶ Iniciar Corrida';
+      resetSmoothingTo(state.progress);
+      renderFrame(state.progress);
+    }
+
+    periodSelect.addEventListener('change', (e) => {
+      applyPeriod(e.target.value);
+    });
+
     modeBtn.addEventListener('click', () => {
       state.mobileMode = !state.mobileMode;
       updateCanvasDimensions();
@@ -1285,7 +1388,8 @@
       const dateFile = WEEKS[activeW][0].replace(/\//g, '-');
       const suffix = state.mobileMode ? 'mobile' : 'wide';
       const link = document.createElement('a');
-      link.download = `rank_modern_historico_${dateFile}_${suffix}.png`;
+      const pTag = state.period === 'ALL' ? '2023_2026' : state.period.toLowerCase();
+      link.download = `rank_modern_${pTag}_${dateFile}_${suffix}.png`;
       link.href = expCanvas.toDataURL('image/png');
       link.click();
       showToast(`📷 PNG salvo (${WEEKS[activeW][0]})`);
@@ -1335,7 +1439,8 @@
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;
-            a.download = `bar_race_modern_2023_2026_${state.mobileMode ? 'mobile_9x16' : 'wide_16x9'}.${fileExt}`;
+            const pTag = state.period === 'ALL' ? '2023_2026' : state.period.toLowerCase();
+            a.download = `bar_race_modern_${pTag}_${state.mobileMode ? 'mobile_9x16' : 'wide_16x9'}.${fileExt}`;
             a.click();
             setTimeout(() => URL.revokeObjectURL(url), 5000);
             showToast('🎬 Vídeo salvo com sucesso!');
@@ -1407,23 +1512,23 @@
       }
     });
 
-    // Player Modal Logic
+    // Player Modal Logic (always uses full 4-year historical timeline)
     function getPlayerHistory(pIdx) {
-      const distSeries = new Float64Array(NUM_WEEKS);
+      const distSeries = new Float64Array(FULL_TL.numWeeks);
       const playedWeeks = [];
-      for (let w = 0; w < NUM_WEEKS; w++) {
-        const sc = cumScores[w][pIdx];
-        const cut = weekTop8Cut[w];
+      for (let w = 0; w < FULL_TL.numWeeks; w++) {
+        const sc = FULL_TL.cumScores[w][pIdx];
+        const cut = FULL_TL.weekTop8Cut[w];
         distSeries[w] = sc - cut;
-        const g = weekGains[w].get(pIdx) || 0;
+        const g = FULL_TL.weekGains[w].get(pIdx) || 0;
         if (g > 0) {
           playedWeeks.push({
             w,
-            date: WEEKS[w][0],
-            sem: WEEKS[w][1],
+            date: FULL_TL.weeks[w][0],
+            sem: FULL_TL.weeks[w][1],
             gain: g,
             cum: sc,
-            rank: weekRanks[w][pIdx]
+            rank: FULL_TL.weekRanks[w][pIdx]
           });
         }
       }
@@ -1480,8 +1585,8 @@
       targetCtx.textAlign = 'center';
       targetCtx.textBaseline = 'top';
       ['23', '24', '25', '26'].forEach(yr => {
-        if (yearStartIdx[yr] !== undefined) {
-          const x = xFor(yearStartIdx[yr]);
+        if (FULL_TL.yearStartIdx[yr] !== undefined) {
+          const x = xFor(FULL_TL.yearStartIdx[yr]);
           targetCtx.fillText(`20${yr}`, x, H - 18);
         }
       });
@@ -1511,7 +1616,7 @@
 
       mCampLabel.textContent = `Campanha (${p.m} partidas)`;
       mRecord.textContent = `${p.w}V - ${p.d}E - ${p.l}D`;
-      mTop8Weeks.textContent = `${p.top8} de ${NUM_WEEKS} semanas no Top 8`;
+      mTop8Weeks.textContent = `${p.top8} de ${FULL_NUM_WEEKS} semanas no Top 8`;
 
       if (p.sd !== null && p.sd !== undefined) {
         mWinrate.textContent = `${fmtNum(p.wr, 1)}% ± ${fmtNum(p.sd, 1)}%`;
@@ -1616,7 +1721,7 @@
       // 4 Stat cards
       const cards = [
         { label: 'PONTUAÇÃO FINAL', val: `${fmtInt(p.pts)} pts`, sub: `${rank}º colocado` },
-        { label: `CAMPANHA (${p.m} PARTIDAS)`, val: `${p.w}V - ${p.d}E - ${p.l}D`, sub: `${p.top8} de ${NUM_WEEKS} semanas no Top 8` },
+        { label: `CAMPANHA (${p.m} PARTIDAS)`, val: `${p.w}V - ${p.d}E - ${p.l}D`, sub: `${p.top8} de ${FULL_NUM_WEEKS} semanas no Top 8` },
         {
           label: 'WINRATE',
           val: p.sd !== null ? `${fmtNum(p.wr, 1)}% ± ${fmtNum(p.sd, 1)}%` : `${fmtNum(p.wr, 1)}%`,
