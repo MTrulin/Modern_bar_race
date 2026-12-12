@@ -13,11 +13,11 @@
   <meta name="twitter:card" content="summary" />
   <meta name="twitter:title" content="🏆 Ranking Modern Inside — Bar Race Histórico (2023–2026)" />
   <meta name="twitter:description" content="Corrida interativa e estatísticas ao vivo do Ranking Modern da Inside Games." />
-  <meta name="theme-color" content="#0b1120" />
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230b1120'/%3E%3Ctext x='32' y='45' font-size='38' text-anchor='middle'%3E%F0%9F%8F%86%3C/text%3E%3C/svg%3E" />
+  <meta name="theme-color" content="#141518" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23141518'/%3E%3Ctext x='32' y='45' font-size='38' text-anchor='middle'%3E%F0%9F%8F%86%3C/text%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -64,28 +64,41 @@
       <div class="canvas-wrap">
         <canvas id="raceCanvas" width="1280" height="720"></canvas>
       </div>
+
+      <!-- Classic Video-Player Timeline Footer (circular Play/Pause + thin scrubber + date ticks) -->
+      <div class="timeline-footer">
+        <button type="button" class="play-circle-btn" id="playBtn" title="Reproduzir / Pausar" aria-label="Reproduzir / Pausar">
+          <svg id="iconPlay" width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+            <polygon points="7,4 21,12 7,20"></polygon>
+          </svg>
+          <svg id="iconPause" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" style="display:none;">
+            <rect x="5" y="4" width="5" height="16" rx="1"></rect>
+            <rect x="14" y="4" width="5" height="16" rx="1"></rect>
+          </svg>
+        </button>
+
+        <div class="scrubber-container" id="scrubberContainer" role="slider" aria-label="Linha do tempo" tabindex="0">
+          <div class="scrubber-track">
+            <div class="scrubber-progress" id="scrubberProgress" style="width: 100%;"></div>
+            <div class="scrubber-handle" id="scrubberHandle" style="left: 100%;"></div>
+          </div>
+          <div class="scrubber-ticks" id="scrubberTicks"></div>
+        </div>
+      </div>
+
       <div class="hint-bar">
-        <span>💡 Clique em qualquer barra para abrir a ficha completa do jogador</span>
-        <span id="stageSummary">Top 15 histórico · Corte Top 8 destacado</span>
+        <div class="hint-left">
+          <div class="mini-nav">
+            <button type="button" class="mini-btn" id="restartBtn" title="Voltar ao início">⏮</button>
+            <button type="button" class="mini-btn" id="prevBtn" title="Torneio anterior">◀ -1</button>
+            <button type="button" class="mini-btn" id="nextBtn" title="Próximo torneio">+1 ▶</button>
+            <span class="mini-step" id="stepCounterLabel">0 / 0</span>
+          </div>
+          <div class="year-pills" id="yearPills"></div>
+        </div>
+        <span id="stageSummary">Top 15 · Pontos acumulados</span>
       </div>
     </main>
-
-    <section class="controls-card">
-      <div class="playback-row">
-        <div class="play-buttons">
-          <button type="button" class="btn btn-primary" id="playBtn">▶ Iniciar Corrida</button>
-          <button type="button" class="btn" id="restartBtn">⏮ Início</button>
-          <button type="button" class="btn" id="prevBtn">◀ -1</button>
-          <button type="button" class="btn" id="nextBtn">+1 ▶</button>
-        </div>
-        <div class="year-pills" id="yearPills"></div>
-      </div>
-      <div class="timeline-row">
-        <span class="timeline-label" id="currentDateLabel">--/--/--</span>
-        <input type="range" id="timelineSlider" min="0" max="1" step="0.01" value="0" />
-        <span class="timeline-label right" id="stepCounterLabel">0 / 0</span>
-      </div>
-    </section>
   </div>
 
   <!-- Player Detail Modal -->
@@ -101,9 +114,21 @@
         </div>
       </div>
       <div class="modal-body">
+        <div class="modal-scope-bar" id="modalScopeBar" role="tablist" aria-label="Recorte da ficha">
+          <button type="button" class="scope-pill active" data-scope="all" id="scopeBtnAll">🌐 Geral</button>
+          <div class="scope-pill-group" id="scopeGroupYear" data-scope="year">
+            <button type="button" class="scope-pill-icon" data-scope="year" id="scopeBtnYear" title="Ver desempenho anual">📅</button>
+            <select id="modalYearSelect" class="scope-inline-select" aria-label="Escolher ano"></select>
+          </div>
+          <div class="scope-pill-group" id="scopeGroupSem" data-scope="sem">
+            <button type="button" class="scope-pill-icon" data-scope="sem" id="scopeBtnSem" title="Ver luta pelo Top 8 no semestre">🏆</button>
+            <select id="modalSemSelect" class="scope-inline-select" aria-label="Escolher semestre"></select>
+          </div>
+        </div>
+
         <div class="stats-grid">
           <div class="stat-card">
-            <div class="stat-label">Pontuação Final</div>
+            <div class="stat-label" id="mCard1Label">Pontuação Final</div>
             <div class="stat-value" id="mPts">0 pts</div>
             <div class="stat-sub" id="mRank">1º colocado</div>
           </div>
@@ -113,12 +138,12 @@
             <div class="stat-sub" id="mTop8Weeks">0 semanas no Top 8</div>
           </div>
           <div class="stat-card">
-            <div class="stat-label">Winrate</div>
+            <div class="stat-label" id="mCard3Label">Winrate</div>
             <div class="stat-value" id="mWinrate">0,0%</div>
             <div class="stat-sub" id="mWinrateSub">Desvio padrão entre jogos</div>
           </div>
           <div class="stat-card">
-            <div class="stat-label">Torneios</div>
+            <div class="stat-label" id="mCard4Label">Torneios</div>
             <div class="stat-value" id="mTournaments">0 torneios</div>
             <div class="stat-sub" id="mAvgPts">Média: 0,0 pts/torneio</div>
           </div>
@@ -127,7 +152,7 @@
         <div class="section-block">
           <div class="section-title">
             <span id="mLast5Title">Tendência de Winrate</span>
-            <span id="mDistLegend" style="font-size:0.7rem;color:#94a3b8;">Atual (últ. 5): 0,0%</span>
+            <span id="mDistLegend" style="font-size:0.7rem;color:#9ca3af;">Atual (últ. 5): 0,0%</span>
           </div>
           <div class="dist-chart-wrap">
             <canvas id="distCanvas"></canvas>
@@ -136,10 +161,10 @@
 
         <div class="section-block">
           <div class="section-title">
-            <span>Desempenho Semestre a Semestre</span>
-            <span id="mHistoryCount" style="font-size:0.7rem;color:#94a3b8;">0 semestres</span>
+            <span id="mHistoryTitle">Desempenho Semestre a Semestre</span>
+            <span id="mHistoryCount" style="font-size:0.7rem;color:#9ca3af;">0 semestres</span>
           </div>
-          <div class="sem-table-head">
+          <div class="sem-table-head" id="mHistoryHead">
             <span>Semestre</span>
             <span style="text-align:center;">Pos.</span>
             <span style="text-align:right;">Pontos</span>

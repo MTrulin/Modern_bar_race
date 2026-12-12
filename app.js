@@ -34,12 +34,14 @@
     presencas: 't', t: 't', torneios: 't'
   };
 
+  // Curated 20-color matte editorial palette (same tone/contrast family as #46b9ac / #d36566 / #dba74e)
   const PALETTE = [
-    '#38bdf8', '#f59e0b', '#34d399', '#a78bfa', '#fb7185',
-    '#60a5fa', '#fbbf24', '#2dd4bf', '#c084fc', '#f472b6',
-    '#22d3ee', '#fb923c', '#4ade80', '#818cf8', '#f87171',
-    '#0ea5e9', '#eab308', '#10b981', '#8b5cf6', '#ec4899'
+    '#46b9ac', '#d36566', '#dba74e', '#6da7d6', '#a48bd1',
+    '#79bf7e', '#df895b', '#5bb8cf', '#cc7da5', '#a9be5f',
+    '#e0a26c', '#7da2db', '#5bc29d', '#d17878', '#b894d6',
+    '#85bfa4', '#d4a65a', '#6eb4c2', '#c98878', '#90a9cc'
   ];
+  const MONO_FONT = "'JetBrains Mono', Consolas, 'Liberation Mono', monospace";
 
   function hashName(name) {
     let h = 2166136261;
@@ -432,7 +434,7 @@
       for (const row of grp.rows) {
         const pIdx = getOrCreatePlayerIdx(row.rawName);
         const p = players[pIdx];
-        weekEntries.push([pIdx, row.pts, row.w, row.l]);
+        weekEntries.push([pIdx, row.pts, row.w, row.l, row.d]);
         p.pts += row.pts;
         p.w += row.w;
         p.l += row.l;
@@ -556,6 +558,9 @@
     mobileMode: window.innerWidth <= 640,
     recording: false,
     selectedPlayerIdx: null,
+    modalScope: 'all', // 'all' | 'year' | 'sem'
+    modalYearKey: '',
+    modalSemKey: '',
     compareAIdx: null,
     compareBIdx: null,
     compareChartMode: 'pts', // 'pts' | 'roll5'
@@ -574,6 +579,12 @@
   const canvas = document.getElementById('raceCanvas');
   const ctx = canvas.getContext('2d');
   const playBtn = document.getElementById('playBtn');
+  const iconPlay = document.getElementById('iconPlay');
+  const iconPause = document.getElementById('iconPause');
+  const scrubberContainer = document.getElementById('scrubberContainer');
+  const scrubberProgress = document.getElementById('scrubberProgress');
+  const scrubberHandle = document.getElementById('scrubberHandle');
+  const scrubberTicks = document.getElementById('scrubberTicks');
   const restartBtn = document.getElementById('restartBtn');
   const prevBtn = document.getElementById('prevBtn');
   const nextBtn = document.getElementById('nextBtn');
@@ -586,8 +597,6 @@
   const speedBtn = document.getElementById('speedBtn');
   const videoBtn = document.getElementById('videoBtn');
   const pngBtn = document.getElementById('pngBtn');
-  const timelineSlider = document.getElementById('timelineSlider');
-  const currentDateLabel = document.getElementById('currentDateLabel');
   const stepCounterLabel = document.getElementById('stepCounterLabel');
   const lastDateBadge = document.getElementById('lastDateBadge');
   const syncBtn = document.getElementById('syncBtn');
@@ -604,15 +613,28 @@
   const modalShareBtn = document.getElementById('modalShareBtn');
   const modalPngBtn = document.getElementById('modalPngBtn');
   const modalCloseBtn = document.getElementById('modalCloseBtn');
+  const modalScopeBar = document.getElementById('modalScopeBar');
+  const scopeBtnAll = document.getElementById('scopeBtnAll');
+  const scopeGroupYear = document.getElementById('scopeGroupYear');
+  const scopeGroupSem = document.getElementById('scopeGroupSem');
+  const scopeBtnYear = document.getElementById('scopeBtnYear');
+  const scopeBtnSem = document.getElementById('scopeBtnSem');
+  const modalYearSelect = document.getElementById('modalYearSelect');
+  const modalSemSelect = document.getElementById('modalSemSelect');
+  const mCard1Label = document.getElementById('mCard1Label');
   const mPts = document.getElementById('mPts');
   const mRank = document.getElementById('mRank');
   const mCampLabel = document.getElementById('mCampLabel');
   const mRecord = document.getElementById('mRecord');
   const mTop8Weeks = document.getElementById('mTop8Weeks');
+  const mCard3Label = document.getElementById('mCard3Label');
   const mWinrate = document.getElementById('mWinrate');
   const mWinrateSub = document.getElementById('mWinrateSub');
+  const mCard4Label = document.getElementById('mCard4Label');
   const mTournaments = document.getElementById('mTournaments');
   const mAvgPts = document.getElementById('mAvgPts');
+  const mHistoryTitle = document.getElementById('mHistoryTitle');
+  const mHistoryHead = document.getElementById('mHistoryHead');
   const mHistoryCount = document.getElementById('mHistoryCount');
   const mHistoryList = document.getElementById('mHistoryList');
   const distCanvas = document.getElementById('distCanvas');
@@ -641,6 +663,67 @@
     toastEl.classList.add('show');
     if (toastTimer) clearTimeout(toastTimer);
     toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2800);
+  }
+
+  function isSemesterPeriod(periodKey) {
+    return /^[12]S\d{4}$/.test(String(periodKey || ''));
+  }
+
+  function setPlayButtonVisual(isPlayingNow) {
+    if (iconPlay) iconPlay.style.display = isPlayingNow ? 'none' : 'block';
+    if (iconPause) iconPause.style.display = isPlayingNow ? 'block' : 'none';
+    playBtn.title = isPlayingNow ? 'Pausar' : 'Reproduzir';
+  }
+
+  function renderScrubberTicks() {
+    scrubberTicks.innerHTML = '';
+    const maxIdx = Math.max(1, NUM_WEEKS - 1);
+    const maxLabels = window.innerWidth <= 640 ? 5 : 8;
+    const labelStep = Math.max(1, Math.ceil(maxIdx / Math.max(1, maxLabels - 1)));
+    const tickStep = NUM_WEEKS > 60 ? Math.max(1, Math.round(NUM_WEEKS / 36)) : 1;
+
+    for (let i = 0; i < NUM_WEEKS; i += tickStep) {
+      const pct = NUM_WEEKS <= 1 ? 0 : (i / maxIdx) * 100;
+      const isMajor = (i === 0) || (i === NUM_WEEKS - 1) || (i % labelStep === 0);
+      const tickEl = document.createElement('div');
+      tickEl.className = 'scrubber-tick' + (isMajor ? ' major' : '');
+      tickEl.style.left = pct + '%';
+
+      const mark = document.createElement('div');
+      mark.className = 'scrubber-tick-mark';
+      tickEl.appendChild(mark);
+
+      // Avoid crowding last label if previous major tick is very close
+      const nearEnd = (i !== NUM_WEEKS - 1) && ((NUM_WEEKS - 1 - i) < labelStep * 0.55);
+      if (isMajor && !nearEnd) {
+        const lbl = document.createElement('div');
+        lbl.className = 'scrubber-tick-label';
+        lbl.textContent = WEEKS[i][0];
+        tickEl.appendChild(lbl);
+      }
+      scrubberTicks.appendChild(tickEl);
+    }
+
+    // Ensure final date tick is always rendered cleanly at 100%
+    if (NUM_WEEKS > 1 && ((NUM_WEEKS - 1) % tickStep !== 0)) {
+      const tickEl = document.createElement('div');
+      tickEl.className = 'scrubber-tick major';
+      tickEl.style.left = '100%';
+      const mark = document.createElement('div');
+      mark.className = 'scrubber-tick-mark';
+      const lbl = document.createElement('div');
+      lbl.className = 'scrubber-tick-label';
+      lbl.textContent = WEEKS[NUM_WEEKS - 1][0];
+      tickEl.appendChild(mark);
+      tickEl.appendChild(lbl);
+      scrubberTicks.appendChild(tickEl);
+    }
+  }
+
+  function updateScrubberPosition(progressVal) {
+    const pct = NUM_WEEKS <= 1 ? 100 : (Math.max(0, Math.min(NUM_WEEKS - 1, progressVal)) / (NUM_WEEKS - 1)) * 100;
+    scrubberProgress.style.width = pct + '%';
+    scrubberHandle.style.left = pct + '%';
   }
 
   // Dynamic Period Select & Year Pills (auto-generated from ALL_WEEKS)
@@ -883,45 +966,58 @@
     const isPts = state.metric === 'pts';
     const isWr = state.metric === 'wr';
     const isT = state.metric === 't';
+    const showTop8Cut = isPts && isSemesterPeriod(state.period);
 
     const isMobile = H > W;
-    const padL = isMobile ? 16 : 28;
-    const padR = isMobile ? 22 : 34;
-    const topY = isMobile ? 92 : 76;
-    const bottomY = isMobile ? H - 115 : H - 46;
-    const nameColW = isMobile ? 165 : 225;
-    const barStartX = padL + nameColW + 10;
-    const barAreaW = W - barStartX - padR - (isMobile ? 156 : 220);
+    const headerH = isMobile ? 74 : 58;
+    const padL = isMobile ? 14 : 22;
+    const padR = isMobile ? 18 : 26;
+    const topY = headerH + (isMobile ? 42 : 38);
+    const bottomY = isMobile ? H - 104 : H - 36;
+    const rankColW = isMobile ? 34 : 38;
+    const barStartX = padL + rankColW + 6;
+    const barAreaW = W - barStartX - padR - (isMobile ? 144 : 196);
 
-    // Background
-    const bgGrad = targetCtx.createLinearGradient(0, 0, 0, H);
-    bgGrad.addColorStop(0, '#0f172a');
-    bgGrad.addColorStop(1, '#090e1c');
-    targetCtx.fillStyle = bgGrad;
+    // Flat matte graphite background (#25262b, faithful to classic 2S2026 HTML)
+    targetCtx.fillStyle = '#25262b';
     targetCtx.fillRect(0, 0, W, H);
 
-    // Canvas Header
-    targetCtx.fillStyle = '#f8fafc';
-    targetCtx.font = `800 26px Inter, system-ui, sans-serif`;
+    // Crisp light divider line under header (1.5px solid #dcdcdc)
+    targetCtx.strokeStyle = '#dcdcdc';
+    targetCtx.lineWidth = 1.5;
+    targetCtx.beginPath();
+    targetCtx.moveTo(0, headerH);
+    targetCtx.lineTo(W, headerH);
+    targetCtx.stroke();
+
+    // Header title + subtitle inside canvas
+    targetCtx.fillStyle = '#ffffff';
+    targetCtx.font = `700 ${isMobile ? 21 : 22}px ${MONO_FONT}`;
     targetCtx.textAlign = 'left';
     targetCtx.textBaseline = 'middle';
     const { years } = getAvailablePeriods();
     const spanLabel = years.length >= 2 ? `${years[0]}-${years[years.length - 1]}` : (years[0] || '');
     const periodTitle = state.period === 'ALL' ? spanLabel : state.period;
-    const metricTitle = isPts ? 'Ranking Modern Inside' : isWr ? 'Winrate Modern Inside' : 'Presenças Modern Inside';
-    targetCtx.fillText(`${metricTitle}: ${periodTitle}`, padL, isMobile ? 34 : 32);
+    const metricTitle = isPts ? 'Rank Modern' : isWr ? 'Winrate Modern' : 'Presenças Modern';
+    targetCtx.fillText(`${metricTitle} · ${periodTitle}`, padL, isMobile ? 26 : headerH / 2);
 
-    targetCtx.fillStyle = '#94a3b8';
-    targetCtx.font = `600 ${isMobile ? 15 : 14}px Inter, system-ui, sans-serif`;
+    targetCtx.fillStyle = '#9ca3af';
+    targetCtx.font = `600 ${isMobile ? 12 : 12.5}px ${MONO_FONT}`;
     let subLine;
     if (isPts) {
       subLine = `Pontos acumulados · Torneio ${activeWeekIdx + 1}/${NUM_WEEKS} (${semStr})`;
     } else if (isWr) {
-      subLine = `Winrate acumulado · Mín. ${ACTIVE_TL.minTournaments} torn. (20%) · ${ACTIVE_TL.eligibleCount} elegíveis · Torneio ${activeWeekIdx + 1}/${NUM_WEEKS} (${semStr})`;
+      subLine = `Winrate · Mín. ${ACTIVE_TL.minTournaments}t (20%) · ${ACTIVE_TL.eligibleCount} elegíveis · ${activeWeekIdx + 1}/${NUM_WEEKS}`;
     } else {
-      subLine = `Participações em torneios · Torneio ${activeWeekIdx + 1}/${NUM_WEEKS} (${semStr})`;
+      subLine = `Presenças em torneios · Torneio ${activeWeekIdx + 1}/${NUM_WEEKS} (${semStr})`;
     }
-    targetCtx.fillText(subLine, padL, isMobile ? 64 : 56);
+    if (isMobile) {
+      targetCtx.textAlign = 'left';
+      targetCtx.fillText(subLine, padL, 54);
+    } else {
+      targetCtx.textAlign = 'right';
+      targetCtx.fillText(subLine, W - padR, headerH / 2);
+    }
 
     // Interpolated bar values
     const scores0 = cumScores[w0];
@@ -999,9 +1095,9 @@
       }
     }
 
-    // Vertical grid lines
+    // Vertical gridlines (clean white 22% opacity + crisp mono labels at top)
     const rowH = (bottomY - topY) / TOP_N;
-    const barH = Math.max(18, rowH * 0.72);
+    const barH = Math.max(20, rowH * 0.78);
     let niceStep;
     if (isWr) {
       niceStep = 20;
@@ -1011,56 +1107,59 @@
       niceStep = maxVal <= 50 ? 10 : maxVal <= 200 ? 50 : maxVal <= 600 ? 100 : maxVal <= 1200 ? 200 : 400;
     }
 
-    targetCtx.strokeStyle = 'rgba(148, 163, 184, 0.12)';
+    targetCtx.strokeStyle = 'rgba(255, 255, 255, 0.20)';
     targetCtx.lineWidth = 1;
-    targetCtx.font = `600 12px Inter, system-ui, sans-serif`;
-    targetCtx.fillStyle = 'rgba(148, 163, 184, 0.55)';
+    targetCtx.font = `700 12.5px ${MONO_FONT}`;
+    targetCtx.fillStyle = '#f1f3f5';
     targetCtx.textAlign = 'center';
-    for (let tick = niceStep; tick <= maxVal + 0.001; tick += niceStep) {
+    targetCtx.textBaseline = 'middle';
+    for (let tick = 0; tick <= maxVal + 0.001; tick += niceStep) {
       const x = barStartX + (tick / maxVal) * barAreaW;
       targetCtx.beginPath();
-      targetCtx.moveTo(x, topY - 6);
+      targetCtx.moveTo(x, topY - 4);
       targetCtx.lineTo(x, bottomY);
       targetCtx.stroke();
-      targetCtx.fillText(isWr ? `${Math.round(tick)}%` : fmtInt(tick), x, topY - 14);
+      targetCtx.fillText(isWr ? `${Math.round(tick)}%` : fmtInt(tick), x, topY - 18);
     }
 
-    // 50% reference line for Winrate OR Top 8 cut line for Pontos
-    if (isPts) {
+    // 50% reference line for Winrate OR Top 8 Cutoff Line ONLY when viewing a specific semester in Pontos
+    if (showTop8Cut) {
       const cutY = topY + 8 * rowH - (rowH - barH) * 0.5;
       targetCtx.save();
-      targetCtx.strokeStyle = 'rgba(245, 158, 11, 0.72)';
-      targetCtx.lineWidth = 2;
+      targetCtx.strokeStyle = '#dba74e';
+      targetCtx.lineWidth = 2.5;
       targetCtx.setLineDash([7, 6]);
       targetCtx.beginPath();
       targetCtx.moveTo(padL, cutY);
       targetCtx.lineTo(W - padR, cutY);
       targetCtx.stroke();
       targetCtx.setLineDash([]);
-      targetCtx.fillStyle = '#fbbf24';
-      targetCtx.font = `700 ${isMobile ? 12 : 11}px Inter, system-ui, sans-serif`;
+      targetCtx.fillStyle = '#dba74e';
+      targetCtx.font = `700 ${isMobile ? 11.5 : 11.5}px ${MONO_FONT}`;
       targetCtx.textAlign = 'right';
-      targetCtx.fillText('CORTE TOP 8 ▲', W - padR, cutY - 7);
+      targetCtx.textBaseline = 'alphabetic';
+      targetCtx.fillText('— CORTE TOP 8 —', W - padR, cutY - 6);
       targetCtx.restore();
     } else if (isWr && maxVal >= 50) {
       const x50 = barStartX + (50 / maxVal) * barAreaW;
       targetCtx.save();
-      targetCtx.strokeStyle = 'rgba(245, 158, 11, 0.55)';
-      targetCtx.lineWidth = 1.6;
+      targetCtx.strokeStyle = 'rgba(219, 167, 78, 0.72)';
+      targetCtx.lineWidth = 1.8;
       targetCtx.setLineDash([6, 5]);
       targetCtx.beginPath();
-      targetCtx.moveTo(x50, topY - 6);
+      targetCtx.moveTo(x50, topY - 4);
       targetCtx.lineTo(x50, bottomY);
       targetCtx.stroke();
       targetCtx.setLineDash([]);
-      targetCtx.fillStyle = '#fbbf24';
-      targetCtx.font = `700 11px Inter, system-ui, sans-serif`;
+      targetCtx.fillStyle = '#dba74e';
+      targetCtx.font = `700 12px ${MONO_FONT}`;
       targetCtx.textAlign = 'center';
-      targetCtx.fillText('50%', x50, topY - 14);
+      targetCtx.textBaseline = 'middle';
+      targetCtx.fillText('50%', x50, topY - 18);
       targetCtx.restore();
     }
 
-    // Draw bars
+    // Draw flat matte bars with player name INSIDE the bar (right-aligned, dark ink #141619)
     items.sort((a, b) => b.interpRank - a.interpRank);
     if (recordHitboxes) lastBarHitboxes = [];
 
@@ -1072,34 +1171,26 @@
       targetCtx.globalAlpha = alpha;
 
       const barW = Math.max(4, Math.min(barAreaW, (it.val / maxVal) * barAreaW));
-      const radius = Math.min(7, barH / 2);
+      const radius = 2.5;
 
-      const enteredTop8 = isPts && activeWeekIdx > 0 && it.prevRank > 8 && it.currRank <= 8;
-      const exitedTop8 = isPts && activeWeekIdx > 0 && it.prevRank <= 8 && it.currRank > 8 && it.prevRank < 900;
+      const enteredTop8 = showTop8Cut && activeWeekIdx > 0 && it.prevRank > 8 && it.currRank <= 8;
+      const exitedTop8 = showTop8Cut && activeWeekIdx > 0 && it.prevRank <= 8 && it.currRank > 8 && it.prevRank < 900;
       const rankDelta = (activeWeekIdx > 0 && it.prevRank < 900 && it.currRank < 900) ? (it.prevRank - it.currRank) : 0;
       const pulse = isTransitioning ? (0.55 + 0.45 * Math.sin(frac * Math.PI)) : 1;
 
-      const isHighlightedRank = isPts ? (it.displayRank <= 8) : (it.displayRank <= 3);
-      targetCtx.fillStyle = isHighlightedRank ? '#fbbf24' : '#64748b';
-      targetCtx.font = `800 ${isMobile ? 15 : 14}px Inter, system-ui, sans-serif`;
+      // Compact rank number on left (#1..#15) — gold #1..#8 ONLY inside a specific semester
+      const isHighlightedRank = showTop8Cut && (it.displayRank <= 8);
+      targetCtx.fillStyle = isHighlightedRank ? '#dba74e' : '#9ca3af';
+      targetCtx.font = `700 ${isMobile ? 14 : 14}px ${MONO_FONT}`;
       targetCtx.textAlign = 'right';
       targetCtx.textBaseline = 'middle';
-      targetCtx.fillText(`#${it.displayRank}`, padL + 34, y + barH / 2);
+      targetCtx.fillText(`#${it.displayRank}`, padL + rankColW, y + barH / 2);
 
-      targetCtx.fillStyle = isHighlightedRank ? '#f8fafc' : '#cbd5e1';
-      targetCtx.font = `${isHighlightedRank ? '700' : '600'} ${isMobile ? 15 : 14}px Inter, system-ui, sans-serif`;
-      targetCtx.textAlign = 'left';
-      let displayName = it.name;
-      const maxNameW = nameColW - 44;
-      while (targetCtx.measureText(displayName).width > maxNameW && displayName.length > 4) {
-        displayName = displayName.slice(0, -2) + '…';
-      }
-      targetCtx.fillText(displayName, padL + 42, y + barH / 2);
-
+      // Subtle glow only when crossing Top 8
       if (enteredTop8 || exitedTop8) {
         targetCtx.save();
-        targetCtx.shadowColor = enteredTop8 ? '#2dd4bf' : '#fb7185';
-        targetCtx.shadowBlur = 14 * pulse;
+        targetCtx.shadowColor = enteredTop8 ? '#46b9ac' : '#d36566';
+        targetCtx.shadowBlur = 12 * pulse;
         targetCtx.fillStyle = it.color;
         targetCtx.beginPath();
         targetCtx.moveTo(barStartX, y);
@@ -1113,6 +1204,7 @@
         targetCtx.restore();
       }
 
+      // Crisp flat matte bar (0 2.5px 2.5px 0, no plastic gloss)
       targetCtx.fillStyle = it.color;
       targetCtx.beginPath();
       targetCtx.moveTo(barStartX, y);
@@ -1125,45 +1217,70 @@
       targetCtx.fill();
 
       if (enteredTop8 || exitedTop8) {
-        targetCtx.strokeStyle = enteredTop8 ? '#5eead4' : '#fda4af';
-        targetCtx.lineWidth = 2;
+        targetCtx.strokeStyle = enteredTop8 ? '#7ee2d6' : '#f29e9e';
+        targetCtx.lineWidth = 1.8;
         targetCtx.stroke();
       }
 
-      const gloss = targetCtx.createLinearGradient(0, y, 0, y + barH);
-      gloss.addColorStop(0, 'rgba(255,255,255,0.22)');
-      gloss.addColorStop(0.5, 'rgba(255,255,255,0.03)');
-      gloss.addColorStop(1, 'rgba(0,0,0,0.16)');
-      targetCtx.fillStyle = gloss;
-      targetCtx.fill();
+      // Player name INSIDE bar (right-aligned, dark #141619 text, exact classic look)
+      const nameFontSize = isMobile ? 14 : 15.5;
+      targetCtx.font = `600 ${nameFontSize}px ${MONO_FONT}`;
+      const fullNameW = targetCtx.measureText(it.name).width;
+      const insidePad = 9;
+      let namePlacedOutside = false;
 
-      // Value + weekly delta + rank movement
-      let cursorX = barStartX + barW + 8;
+      if (barW >= 70) {
+        let insideText = it.name;
+        const maxInsideW = barW - insidePad * 2;
+        if (fullNameW > maxInsideW) {
+          while (targetCtx.measureText(insideText + '…').width > maxInsideW && insideText.length > 2) {
+            insideText = insideText.slice(0, -1);
+          }
+          insideText = insideText.trimEnd() + '…';
+        }
+        targetCtx.fillStyle = '#141619';
+        targetCtx.textAlign = 'right';
+        targetCtx.textBaseline = 'middle';
+        targetCtx.fillText(insideText, barStartX + barW - insidePad, y + barH / 2 + 0.5);
+      } else {
+        namePlacedOutside = true;
+      }
+
+      // Bold white score outside the bar + weekly gain + rank delta
+      let cursorX = barStartX + barW + 9;
       const valText = isWr ? `${fmtNum(it.val, 1)}%` : fmtInt(it.val);
-      targetCtx.fillStyle = '#f8fafc';
-      targetCtx.font = `800 ${isMobile ? 16 : 15}px Inter, system-ui, sans-serif`;
+      targetCtx.fillStyle = '#ffffff';
+      targetCtx.font = `700 ${isMobile ? 16 : 17.5}px ${MONO_FONT}`;
       targetCtx.textAlign = 'left';
-      targetCtx.fillText(valText, cursorX, y + barH / 2);
-      cursorX += targetCtx.measureText(valText).width + 7;
+      targetCtx.textBaseline = 'middle';
+      targetCtx.fillText(valText, cursorX, y + barH / 2 + 0.5);
+      cursorX += targetCtx.measureText(valText).width + 8;
+
+      if (namePlacedOutside) {
+        targetCtx.fillStyle = '#e5e7eb';
+        targetCtx.font = `600 ${isMobile ? 13 : 13.5}px ${MONO_FONT}`;
+        targetCtx.fillText(it.name, cursorX, y + barH / 2 + 0.5);
+        cursorX += targetCtx.measureText(it.name).width + 8;
+      }
 
       if (isWr) {
         const tLabel = `(${it.tourn}t)`;
-        targetCtx.fillStyle = '#94a3b8';
-        targetCtx.font = `600 ${isMobile ? 12 : 11}px Inter, system-ui, sans-serif`;
-        targetCtx.fillText(tLabel, cursorX, y + barH / 2);
+        targetCtx.fillStyle = '#9ca3af';
+        targetCtx.font = `600 ${isMobile ? 11.5 : 11.5}px ${MONO_FONT}`;
+        targetCtx.fillText(tLabel, cursorX, y + barH / 2 + 0.5);
         cursorX += targetCtx.measureText(tLabel).width + 6;
         if (it.gain !== null && Math.abs(it.gain) >= 0.05) {
           const gText = `${it.gain > 0 ? '+' : ''}${fmtNum(it.gain, 1)}%`;
-          targetCtx.fillStyle = it.gain > 0 ? '#34d399' : '#fb7185';
-          targetCtx.font = `700 ${isMobile ? 12 : 11}px Inter, system-ui, sans-serif`;
-          targetCtx.fillText(gText, cursorX, y + barH / 2);
+          targetCtx.fillStyle = it.gain > 0 ? '#46b9ac' : '#d36566';
+          targetCtx.font = `700 ${isMobile ? 11.5 : 11.5}px ${MONO_FONT}`;
+          targetCtx.fillText(gText, cursorX, y + barH / 2 + 0.5);
           cursorX += targetCtx.measureText(gText).width + 6;
         }
       } else if (it.gain !== null && it.gain > 0) {
         const gText = `+${it.gain}`;
-        targetCtx.fillStyle = '#34d399';
-        targetCtx.font = `700 ${isMobile ? 13 : 12}px Inter, system-ui, sans-serif`;
-        targetCtx.fillText(gText, cursorX, y + barH / 2);
+        targetCtx.fillStyle = '#46b9ac';
+        targetCtx.font = `700 ${isMobile ? 12.5 : 12.5}px ${MONO_FONT}`;
+        targetCtx.fillText(gText, cursorX, y + barH / 2 + 0.5);
         cursorX += targetCtx.measureText(gText).width + 7;
       }
 
@@ -1171,21 +1288,21 @@
         const isUp = rankDelta > 0;
         const arrowText = isUp ? `▲${rankDelta}` : `▼${Math.abs(rankDelta)}`;
         targetCtx.save();
-        targetCtx.globalAlpha = alpha * Math.min(1, 0.35 + 0.65 * pulse);
-        targetCtx.font = `800 ${isMobile ? 12 : 11}px Inter, system-ui, sans-serif`;
-        const aw = targetCtx.measureText(arrowText).width + 10;
+        targetCtx.globalAlpha = alpha * Math.min(1, 0.4 + 0.6 * pulse);
+        targetCtx.font = `700 ${isMobile ? 11.5 : 11}px ${MONO_FONT}`;
+        const aw = targetCtx.measureText(arrowText).width + 9;
         const ah = 18;
         if (cursorX + aw < W - 8) {
-          const bobY = isTransitioning ? (isUp ? -2.2 : 2.2) * Math.sin(frac * Math.PI) : 0;
-          targetCtx.fillStyle = isUp ? 'rgba(45, 212, 191, 0.18)' : 'rgba(251, 113, 133, 0.18)';
-          targetCtx.strokeStyle = isUp ? 'rgba(45, 212, 191, 0.75)' : 'rgba(251, 113, 133, 0.75)';
+          const bobY = isTransitioning ? (isUp ? -2.0 : 2.0) * Math.sin(frac * Math.PI) : 0;
+          targetCtx.fillStyle = isUp ? 'rgba(70, 185, 172, 0.2)' : 'rgba(211, 101, 102, 0.2)';
+          targetCtx.strokeStyle = isUp ? 'rgba(70, 185, 172, 0.78)' : 'rgba(211, 101, 102, 0.78)';
           targetCtx.lineWidth = 1;
           targetCtx.beginPath();
-          targetCtx.roundRect(cursorX, y + (barH - ah) / 2 + bobY, aw, ah, 5);
+          targetCtx.roundRect(cursorX, y + (barH - ah) / 2 + bobY, aw, ah, 3);
           targetCtx.fill();
           targetCtx.stroke();
-          targetCtx.fillStyle = isUp ? '#5eead4' : '#fda4af';
-          targetCtx.fillText(arrowText, cursorX + 5, y + barH / 2 + 0.5 + bobY);
+          targetCtx.fillStyle = isUp ? '#6ee7d8' : '#f29e9e';
+          targetCtx.fillText(arrowText, cursorX + 4.5, y + barH / 2 + 0.5 + bobY);
           cursorX += aw + 6;
         }
         targetCtx.restore();
@@ -1193,19 +1310,19 @@
 
       if (enteredTop8 || exitedTop8) {
         const badgeText = enteredTop8 ? '▲ TOP 8' : '▼ TOP 8';
-        targetCtx.font = `800 ${isMobile ? 11 : 10}px Inter, system-ui, sans-serif`;
-        const bw = targetCtx.measureText(badgeText).width + 10;
+        targetCtx.font = `700 ${isMobile ? 10.5 : 10}px ${MONO_FONT}`;
+        const bw = targetCtx.measureText(badgeText).width + 9;
         const bh = 18;
         if (cursorX + bw < W - 8) {
-          targetCtx.fillStyle = enteredTop8 ? 'rgba(45, 212, 191, 0.24)' : 'rgba(251, 113, 133, 0.24)';
-          targetCtx.strokeStyle = enteredTop8 ? '#2dd4bf' : '#fb7185';
+          targetCtx.fillStyle = enteredTop8 ? 'rgba(70, 185, 172, 0.25)' : 'rgba(211, 101, 102, 0.25)';
+          targetCtx.strokeStyle = enteredTop8 ? '#46b9ac' : '#d36566';
           targetCtx.lineWidth = 1.2;
           targetCtx.beginPath();
-          targetCtx.roundRect(cursorX, y + (barH - bh) / 2, bw, bh, 4);
+          targetCtx.roundRect(cursorX, y + (barH - bh) / 2, bw, bh, 3);
           targetCtx.fill();
           targetCtx.stroke();
-          targetCtx.fillStyle = enteredTop8 ? '#5eead4' : '#fda4af';
-          targetCtx.fillText(badgeText, cursorX + 5, y + barH / 2 + 0.5);
+          targetCtx.fillStyle = enteredTop8 ? '#6ee7d8' : '#f29e9e';
+          targetCtx.fillText(badgeText, cursorX + 4.5, y + barH / 2 + 0.5);
         }
       }
 
@@ -1222,30 +1339,33 @@
       }
     }
 
-    // Watermark
+    // Large crisp white Date Watermark in bottom-right (classic video style)
     const mvp = weekMvps[activeWeekIdx];
     const wmX = W - padR;
-    const wmY = isMobile ? H - 56 : bottomY - 12;
+    const wmY = isMobile ? H - 52 : bottomY - 12;
 
     targetCtx.save();
     targetCtx.textAlign = 'right';
     targetCtx.textBaseline = 'alphabetic';
 
-    targetCtx.fillStyle = 'rgba(248, 250, 252, 0.16)';
-    targetCtx.font = `900 ${isMobile ? 54 : 64}px Inter, system-ui, sans-serif`;
+    targetCtx.shadowColor = 'rgba(0, 0, 0, 0.55)';
+    targetCtx.shadowBlur = 8;
+    targetCtx.fillStyle = '#ffffff';
+    targetCtx.font = `700 ${isMobile ? 36 : 44}px ${MONO_FONT}`;
     targetCtx.fillText(dateStr, wmX, wmY - (isMobile ? 22 : 24));
+    targetCtx.shadowBlur = 0;
 
-    targetCtx.fillStyle = '#38bdf8';
-    targetCtx.font = `800 ${isMobile ? 17 : 18}px Inter, system-ui, sans-serif`;
+    targetCtx.fillStyle = '#46b9ac';
+    targetCtx.font = `700 ${isMobile ? 14 : 15}px ${MONO_FONT}`;
     targetCtx.fillText(`${semStr} · Torneio ${activeWeekIdx + 1}/${NUM_WEEKS}`, wmX, wmY);
 
     if (mvp && mvp.names.length > 0) {
       const mvpLabel = mvp.names.length <= 2
         ? mvp.names.join(' & ')
         : `${mvp.names[0]} +${mvp.names.length - 1}`;
-      targetCtx.fillStyle = '#fbbf24';
-      targetCtx.font = `700 ${isMobile ? 14 : 13}px Inter, system-ui, sans-serif`;
-      targetCtx.fillText(`⭐ MVP do torneio: ${mvpLabel} (+${mvp.pts} pts)`, wmX, wmY + 21);
+      targetCtx.fillStyle = '#dba74e';
+      targetCtx.font = `700 ${isMobile ? 12.5 : 12.5}px ${MONO_FONT}`;
+      targetCtx.fillText(`★ MVP: ${mvpLabel} (+${mvp.pts} pts)`, wmX, wmY + 19);
     }
     targetCtx.restore();
     targetCtx.restore();
@@ -1256,9 +1376,8 @@
     drawRaceOnContext(ctx, canvas.width, canvas.height, progressVal, true, dtSec);
     const activeW = Math.max(0, Math.min(NUM_WEEKS - 1, Math.round(progressVal)));
     const [dateStr] = WEEKS[activeW];
-    currentDateLabel.textContent = dateStr;
     stepCounterLabel.textContent = `${activeW + 1} / ${NUM_WEEKS}`;
-    timelineSlider.value = String(progressVal);
+    updateScrubberPosition(progressVal);
 
     const yr = dateStr.slice(-2);
     yearPillsWrap.querySelectorAll('.year-pill').forEach(btn => {
@@ -1277,7 +1396,7 @@
       rafId = null;
     }
     lastTs = null;
-    playBtn.textContent = state.progress >= NUM_WEEKS - 1 ? '▶ Iniciar Corrida' : '▶ Continuar';
+    setPlayButtonVisual(false);
   }
 
   function tick(ts) {
@@ -1287,9 +1406,10 @@
     lastTs = ts;
 
     const nextWeekIdx = Math.min(NUM_WEEKS - 1, Math.floor(state.progress) + 1);
-    const targetSlowMo = weekHasTop8Change[nextWeekIdx] === 1 ? 0.35 : 1.0;
+    const useSlowMo = (state.metric === 'pts' && isSemesterPeriod(state.period) && weekHasTop8Change[nextWeekIdx] === 1);
+    const targetSlowMo = useSlowMo ? 0.50 : 1.0;
     currentSlowMo += (targetSlowMo - currentSlowMo) * (1 - Math.exp(-dt * 6.0));
-    const weeksPerSec = 0.8 * SPEEDS[state.speedIdx] * currentSlowMo;
+    const weeksPerSec = 0.4 * SPEEDS[state.speedIdx] * currentSlowMo;
     state.progress += dt * weeksPerSec;
 
     if (state.progress >= NUM_WEEKS - 1) {
@@ -1311,7 +1431,7 @@
     }
     state.playing = true;
     lastTs = null;
-    playBtn.textContent = '⏸ Pausar';
+    setPlayButtonVisual(true);
     if (rafId !== null) cancelAnimationFrame(rafId);
     rafId = requestAnimationFrame(tick);
   }
@@ -1362,8 +1482,8 @@
       state.progress = NUM_WEEKS - 1;
     }
 
-    timelineSlider.max = String(Math.max(0, NUM_WEEKS - 1));
-    timelineSlider.value = String(state.progress);
+    renderScrubberTicks();
+    updateScrubberPosition(state.progress);
     lastDateBadge.textContent = `🗓️ Últ.: ${WEEKS[NUM_WEEKS - 1][0]}`;
 
     const { years } = getAvailablePeriods();
@@ -1373,7 +1493,9 @@
       : `${NUM_WEEKS} torneios · Período ${periodKey}`;
 
     if (metricKey === 'pts') {
-      stageSummary.textContent = 'Top 15 · Corte Top 8 destacado';
+      stageSummary.textContent = isSemesterPeriod(periodKey)
+        ? 'Top 15 · Corte Top 8 destacado'
+        : 'Top 15 · Pontos acumulados';
     } else if (metricKey === 'wr') {
       stageSummary.textContent = `Top 15 Winrate · Corte fixo 20% (mín. ${tl.minTournaments} torn. · ${tl.eligibleCount} elegíveis)`;
     } else {
@@ -1381,7 +1503,7 @@
     }
 
     yearPillsWrap.style.display = periodKey === 'ALL' ? 'flex' : 'none';
-    playBtn.textContent = state.progress >= NUM_WEEKS - 1 ? '▶ Iniciar Corrida' : '▶ Continuar';
+    setPlayButtonVisual(false);
     resetSmoothingTo(state.progress);
     renderFrame(state.progress);
     syncBrowserUrl();
@@ -1392,7 +1514,33 @@
   restartBtn.addEventListener('click', () => { stopLoop(); state.progress = 0; renderFrame(0); });
   prevBtn.addEventListener('click', () => { stopLoop(); state.progress = Math.max(0, Math.floor(state.progress) - 1); renderFrame(state.progress); });
   nextBtn.addEventListener('click', () => { stopLoop(); state.progress = Math.min(NUM_WEEKS - 1, Math.floor(state.progress) + 1); renderFrame(state.progress); });
-  timelineSlider.addEventListener('input', (e) => { stopLoop(); state.progress = parseFloat(e.target.value); renderFrame(state.progress); });
+
+  // Interactive thin scrubber (mouse + touch drag)
+  let isScrubbing = false;
+  function scrubFromClientX(clientX) {
+    const rect = scrubberContainer.getBoundingClientRect();
+    const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
+    state.progress = ratio * Math.max(0, NUM_WEEKS - 1);
+    renderFrame(state.progress);
+  }
+  scrubberContainer.addEventListener('pointerdown', (e) => {
+    stopLoop();
+    isScrubbing = true;
+    scrubberContainer.setPointerCapture(e.pointerId);
+    scrubFromClientX(e.clientX);
+  });
+  scrubberContainer.addEventListener('pointermove', (e) => {
+    if (!isScrubbing) return;
+    scrubFromClientX(e.clientX);
+  });
+  const endScrub = (e) => {
+    if (!isScrubbing) return;
+    isScrubbing = false;
+    try { scrubberContainer.releasePointerCapture(e.pointerId); } catch (_) {}
+  };
+  scrubberContainer.addEventListener('pointerup', endScrub);
+  scrubberContainer.addEventListener('pointercancel', endScrub);
+  window.addEventListener('resize', () => { renderScrubberTicks(); updateScrubberPosition(state.progress); });
 
   periodSelect.addEventListener('change', (e) => applyView(e.target.value, state.metric));
   metricSwitch.addEventListener('click', (e) => {
@@ -1577,29 +1725,31 @@
     return trendPts;
   }
 
-  function drawLast5Chart(targetCtx, W, H, roll5) {
+  function drawLast5Chart(targetCtx, W, H, roll5, xMin = 0, xMax = null, showYearLabels = true) {
     targetCtx.clearRect(0, 0, W, H);
-    targetCtx.fillStyle = '#0d1526';
+    targetCtx.fillStyle = '#1b1d22';
     targetCtx.fillRect(0, 0, W, H);
 
     if (!roll5 || roll5.length === 0) {
-      targetCtx.fillStyle = '#94a3b8';
+      targetCtx.fillStyle = '#9ca3af';
       targetCtx.font = '600 12px Inter, system-ui, sans-serif';
       targetCtx.textAlign = 'center';
       targetCtx.textBaseline = 'middle';
-      targetCtx.fillText('Sem torneios registrados', W / 2, H / 2);
+      targetCtx.fillText('Sem torneios registrados neste período', W / 2, H / 2);
       return;
     }
 
     const padL = 40, padR = 16, padT = 18, padB = 26;
     const plotW = W - padL - padR;
     const plotH = H - padT - padB;
-    const xFor = (wIdx) => padL + (wIdx / Math.max(1, FULL_TL.numWeeks - 1)) * plotW;
+    const maxW = (xMax !== null && xMax !== undefined) ? xMax : Math.max(1, FULL_TL.numWeeks - 1);
+    const spanW = Math.max(1, maxW - xMin);
+    const xFor = (wIdx) => padL + ((wIdx - xMin) / spanW) * plotW;
     const yFor = (v) => padT + (1 - Math.max(0, Math.min(100, v)) / 100) * plotH;
 
     [0, 50, 100].forEach(val => {
       const y = yFor(val);
-      targetCtx.strokeStyle = val === 50 ? 'rgba(245, 158, 11, 0.55)' : 'rgba(148, 163, 184, 0.14)';
+      targetCtx.strokeStyle = val === 50 ? 'rgba(219, 167, 78, 0.55)' : 'rgba(255, 255, 255, 0.12)';
       targetCtx.lineWidth = val === 50 ? 1.2 : 1;
       if (val === 50) targetCtx.setLineDash([5, 4]);
       targetCtx.beginPath();
@@ -1608,27 +1758,46 @@
       targetCtx.stroke();
       targetCtx.setLineDash([]);
 
-      targetCtx.fillStyle = val === 50 ? '#fbbf24' : '#64748b';
-      targetCtx.font = '600 10px Inter, system-ui, sans-serif';
+      targetCtx.fillStyle = val === 50 ? '#dba74e' : '#9ca3af';
+      targetCtx.font = `600 10px ${MONO_FONT}`;
       targetCtx.textAlign = 'right';
       targetCtx.textBaseline = 'middle';
       targetCtx.fillText(`${val}%`, padL - 6, y);
     });
 
-    targetCtx.fillStyle = '#64748b';
-    targetCtx.font = '600 10px Inter, system-ui, sans-serif';
+    targetCtx.fillStyle = '#9ca3af';
+    targetCtx.font = `600 10px ${MONO_FONT}`;
     targetCtx.textAlign = 'center';
     targetCtx.textBaseline = 'top';
-    Object.keys(FULL_TL.yearStartIdx).sort().forEach(yr => {
-      const x = xFor(FULL_TL.yearStartIdx[yr]);
-      targetCtx.strokeStyle = 'rgba(148, 163, 184, 0.09)';
-      targetCtx.lineWidth = 1;
-      targetCtx.beginPath();
-      targetCtx.moveTo(x, padT);
-      targetCtx.lineTo(x, H - padB);
-      targetCtx.stroke();
-      targetCtx.fillText(`20${yr}`, x, H - 18);
-    });
+    if (showYearLabels) {
+      Object.keys(FULL_TL.yearStartIdx).sort().forEach(yr => {
+        const wIdx = FULL_TL.yearStartIdx[yr];
+        if (wIdx < xMin || wIdx > maxW) return;
+        const x = xFor(wIdx);
+        targetCtx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+        targetCtx.lineWidth = 1;
+        targetCtx.beginPath();
+        targetCtx.moveTo(x, padT);
+        targetCtx.lineTo(x, H - padB);
+        targetCtx.stroke();
+        targetCtx.fillText(`20${yr}`, x, H - 18);
+      });
+    } else {
+      const ticks = Math.min(5, spanW + 1);
+      for (let k = 0; k < ticks; k++) {
+        const wIdx = Math.round(xMin + (k / Math.max(1, ticks - 1)) * spanW);
+        if (!ALL_WEEKS[wIdx]) continue;
+        const x = xFor(wIdx);
+        targetCtx.strokeStyle = 'rgba(255, 255, 255, 0.07)';
+        targetCtx.lineWidth = 1;
+        targetCtx.beginPath();
+        targetCtx.moveTo(x, padT);
+        targetCtx.lineTo(x, H - padB);
+        targetCtx.stroke();
+        targetCtx.textAlign = k === 0 ? 'left' : (k === ticks - 1 ? 'right' : 'center');
+        targetCtx.fillText(ALL_WEEKS[wIdx][0], x, H - 18);
+      }
+    }
 
     if (roll5.length >= 2) {
       targetCtx.beginPath();
@@ -1638,7 +1807,7 @@
         if (i === 0) targetCtx.moveTo(x, y);
         else targetCtx.lineTo(x, y);
       }
-      targetCtx.strokeStyle = 'rgba(56, 189, 248, 0.28)';
+      targetCtx.strokeStyle = 'rgba(109, 167, 214, 0.34)';
       targetCtx.lineWidth = 1.2;
       targetCtx.lineJoin = 'round';
       targetCtx.stroke();
@@ -1647,8 +1816,8 @@
     const trendPts = computeGaussianTrend(roll5);
     if (trendPts.length >= 2) {
       const areaGrad = targetCtx.createLinearGradient(0, padT, 0, H - padB);
-      areaGrad.addColorStop(0, 'rgba(45, 212, 191, 0.22)');
-      areaGrad.addColorStop(1, 'rgba(45, 212, 191, 0.01)');
+      areaGrad.addColorStop(0, 'rgba(70, 185, 172, 0.24)');
+      areaGrad.addColorStop(1, 'rgba(70, 185, 172, 0.01)');
       targetCtx.beginPath();
       targetCtx.moveTo(xFor(trendPts[0][0]), yFor(0));
       for (let i = 0; i < trendPts.length; i++) targetCtx.lineTo(xFor(trendPts[i][0]), yFor(trendPts[i][1]));
@@ -1664,7 +1833,7 @@
         if (i === 0) targetCtx.moveTo(x, y);
         else targetCtx.lineTo(x, y);
       }
-      targetCtx.strokeStyle = '#2dd4bf';
+      targetCtx.strokeStyle = '#46b9ac';
       targetCtx.lineWidth = 2.8;
       targetCtx.lineCap = 'round';
       targetCtx.lineJoin = 'round';
@@ -1686,7 +1855,7 @@
         const y0 = Math.max(0, Math.min(100, slope * x0 + intercept));
         const y1 = Math.max(0, Math.min(100, slope * x1 + intercept));
         targetCtx.save();
-        targetCtx.strokeStyle = y1 >= y0 ? 'rgba(56, 189, 248, 0.7)' : 'rgba(251, 113, 133, 0.7)';
+        targetCtx.strokeStyle = y1 >= y0 ? 'rgba(70, 185, 172, 0.7)' : 'rgba(211, 101, 102, 0.7)';
         targetCtx.lineWidth = 1.4;
         targetCtx.setLineDash([4, 4]);
         targetCtx.beginPath();
@@ -1698,63 +1867,292 @@
     }
 
     const lastT = trendPts[trendPts.length - 1];
-    targetCtx.fillStyle = lastT[1] >= 50 ? '#2dd4bf' : '#fb7185';
+    targetCtx.fillStyle = lastT[1] >= 50 ? '#46b9ac' : '#d36566';
     targetCtx.beginPath();
     targetCtx.arc(xFor(lastT[0]), yFor(lastT[1]), 4.5, 0, Math.PI * 2);
     targetCtx.fill();
-    targetCtx.strokeStyle = '#0d1526';
+    targetCtx.strokeStyle = '#1b1d22';
     targetCtx.lineWidth = 1.5;
     targetCtx.stroke();
   }
 
-  // Player Detail Modal
-  function openPlayerModal(pIdx) {
-    if (pIdx < 0 || pIdx >= PLAYERS.length) return;
-    if (compareModal.classList.contains('open')) compareModal.classList.remove('open');
-    state.selectedPlayerIdx = pIdx;
-    const p = PLAYERS[pIdx];
-    const rank = finalRanks[pIdx];
+  // Semester Top 8 Distance Chart (distance in points relative to #8 cutoff week-by-week)
+  function drawTop8DistChart(targetCtx, W, H, distSeries, weekDates) {
+    targetCtx.clearRect(0, 0, W, H);
+    targetCtx.fillStyle = '#1b1d22';
+    targetCtx.fillRect(0, 0, W, H);
 
-    modalPlayerName.textContent = p.name;
-    mPts.textContent = `${fmtInt(p.pts)} pts`;
-    mRank.textContent = `${rank}º colocado`;
-
-    mCampLabel.textContent = `Campanha (${p.m} partidas)`;
-    mRecord.textContent = `${p.w}V - ${p.d}E - ${p.l}D`;
-    mTop8Weeks.textContent = `${p.top8} de ${FULL_NUM_WEEKS} semanas no Top 8`;
-
-    if (p.sd !== null && p.sd !== undefined) {
-      mWinrate.textContent = `${fmtNum(p.wr, 1)}% ± ${fmtNum(p.sd, 1)}%`;
-      mWinrateSub.textContent = 'Desvio padrão entre jogos';
-    } else {
-      mWinrate.textContent = `${fmtNum(p.wr, 1)}%`;
-      mWinrateSub.textContent = 'Apenas 1 torneio registrado';
+    const nW = distSeries.length;
+    if (nW === 0) {
+      targetCtx.fillStyle = '#9ca3af';
+      targetCtx.font = '600 12px Inter, system-ui, sans-serif';
+      targetCtx.textAlign = 'center';
+      targetCtx.textBaseline = 'middle';
+      targetCtx.fillText('Sem dados neste semestre', W / 2, H / 2);
+      return;
     }
 
-    mTournaments.textContent = `${p.t} ${p.t === 1 ? 'torneio' : 'torneios'}`;
-    mAvgPts.textContent = `Média: ${fmtNum(p.avg, 1)} pts/torneio`;
+    const padL = 44, padR = 16, padT = 18, padB = 26;
+    const plotW = W - padL - padR;
+    const plotH = H - padT - padB;
 
-    const semRows = p.sems || [];
-    mHistoryCount.textContent = `${semRows.length} ${semRows.length === 1 ? 'semestre' : 'semestres'} disputados`;
-    mHistoryList.innerHTML = semRows.map(s => {
-      const [sem, sRank, sPts, sT, sTot, sWr, sSd, sAvg] = s;
-      const wrStr = sSd !== null && sSd !== undefined ? `${fmtNum(sWr, 1)}% (±${fmtNum(sSd, 1)}%)` : `${fmtNum(sWr, 1)}%`;
-      return `
-        <div class="history-row ${sRank <= 8 ? 'in-top8' : ''}">
-          <span class="h-sem">${sem}</span>
-          <span class="h-rank ${sRank <= 8 ? 'top8' : ''}">${sRank}º</span>
-          <span class="h-pts">${fmtInt(sPts)}</span>
-          <span class="h-torneios">${sT}/${sTot}</span>
-          <span class="h-wr">${wrStr}</span>
-          <span class="h-avg">${fmtNum(sAvg, 1)}</span>
-        </div>
-      `;
+    let minV = 0, maxV = 0;
+    for (let i = 0; i < nW; i++) {
+      if (distSeries[i] < minV) minV = distSeries[i];
+      if (distSeries[i] > maxV) maxV = distSeries[i];
+    }
+    const padRange = Math.max(10, Math.ceil(Math.max(Math.abs(minV), Math.abs(maxV)) * 0.18));
+    const yMin = Math.min(-10, Math.floor((minV - padRange) / 10) * 10);
+    const yMax = Math.max(10, Math.ceil((maxV + padRange) / 10) * 10);
+    const ySpan = Math.max(1, yMax - yMin);
+
+    const xFor = (i) => padL + (i / Math.max(1, nW - 1)) * plotW;
+    const yFor = (v) => padT + (1 - (v - yMin) / ySpan) * plotH;
+    const yZero = yFor(0);
+
+    // Subtle Y grid lines (top, 0, bottom)
+    const yTicks = [yMax, 0, yMin];
+    yTicks.forEach(val => {
+      const y = yFor(val);
+      const isZero = val === 0;
+      targetCtx.strokeStyle = isZero ? '#dba74e' : 'rgba(255, 255, 255, 0.12)';
+      targetCtx.lineWidth = isZero ? 1.8 : 1;
+      if (isZero) targetCtx.setLineDash([6, 4]);
+      targetCtx.beginPath();
+      targetCtx.moveTo(padL, y);
+      targetCtx.lineTo(W - padR, y);
+      targetCtx.stroke();
+      targetCtx.setLineDash([]);
+
+      targetCtx.fillStyle = isZero ? '#dba74e' : '#9ca3af';
+      targetCtx.font = `700 10px ${MONO_FONT}`;
+      targetCtx.textAlign = 'right';
+      targetCtx.textBaseline = 'middle';
+      targetCtx.fillText(val > 0 ? `+${val}` : String(val), padL - 6, y);
+    });
+
+    // Cutoff label on right above zero line
+    targetCtx.fillStyle = '#dba74e';
+    targetCtx.font = `700 9.5px ${MONO_FONT}`;
+    targetCtx.textAlign = 'right';
+    targetCtx.textBaseline = 'bottom';
+    targetCtx.fillText('CORTE TOP 8', W - padR - 2, yZero - 3);
+
+    // X-axis date labels
+    targetCtx.fillStyle = '#9ca3af';
+    targetCtx.font = `600 10px ${MONO_FONT}`;
+    targetCtx.textBaseline = 'top';
+    const xTickCount = Math.min(5, nW);
+    for (let k = 0; k < xTickCount; k++) {
+      const idx = Math.round((k / Math.max(1, xTickCount - 1)) * (nW - 1));
+      const x = xFor(idx);
+      targetCtx.strokeStyle = 'rgba(255, 255, 255, 0.07)';
+      targetCtx.lineWidth = 1;
+      targetCtx.beginPath();
+      targetCtx.moveTo(x, padT);
+      targetCtx.lineTo(x, H - padB);
+      targetCtx.stroke();
+      targetCtx.textAlign = k === 0 ? 'left' : (k === xTickCount - 1 ? 'right' : 'center');
+      targetCtx.fillText(weekDates[idx], x, H - 18);
+    }
+
+    // Clipped positive fill (teal above 0)
+    targetCtx.save();
+    targetCtx.beginPath();
+    targetCtx.rect(padL, padT, plotW, Math.max(0, yZero - padT));
+    targetCtx.clip();
+    targetCtx.beginPath();
+    targetCtx.moveTo(xFor(0), yZero);
+    for (let i = 0; i < nW; i++) targetCtx.lineTo(xFor(i), yFor(distSeries[i]));
+    targetCtx.lineTo(xFor(nW - 1), yZero);
+    targetCtx.closePath();
+    targetCtx.fillStyle = 'rgba(70, 185, 172, 0.24)';
+    targetCtx.fill();
+    targetCtx.restore();
+
+    // Clipped negative fill (coral below 0)
+    targetCtx.save();
+    targetCtx.beginPath();
+    targetCtx.rect(padL, yZero, plotW, Math.max(0, H - padB - yZero));
+    targetCtx.clip();
+    targetCtx.beginPath();
+    targetCtx.moveTo(xFor(0), yZero);
+    for (let i = 0; i < nW; i++) targetCtx.lineTo(xFor(i), yFor(distSeries[i]));
+    targetCtx.lineTo(xFor(nW - 1), yZero);
+    targetCtx.closePath();
+    targetCtx.fillStyle = 'rgba(211, 101, 102, 0.24)';
+    targetCtx.fill();
+    targetCtx.restore();
+
+    // Line segments colored teal above 0, coral below 0
+    for (let i = 1; i < nW; i++) {
+      const x0 = xFor(i - 1), y0 = yFor(distSeries[i - 1]);
+      const x1 = xFor(i), y1 = yFor(distSeries[i]);
+      const v0 = distSeries[i - 1], v1 = distSeries[i];
+      targetCtx.lineWidth = 2.6;
+      targetCtx.lineCap = 'round';
+      if ((v0 >= 0 && v1 >= 0) || (v0 < 0 && v1 < 0)) {
+        targetCtx.strokeStyle = (v0 >= 0 && v1 >= 0) ? '#46b9ac' : '#d36566';
+        targetCtx.beginPath();
+        targetCtx.moveTo(x0, y0);
+        targetCtx.lineTo(x1, y1);
+        targetCtx.stroke();
+      } else {
+        const tCross = Math.abs(v0) / Math.max(1e-6, Math.abs(v0 - v1));
+        const xm = x0 + (x1 - x0) * tCross;
+        targetCtx.strokeStyle = v0 >= 0 ? '#46b9ac' : '#d36566';
+        targetCtx.beginPath(); targetCtx.moveTo(x0, y0); targetCtx.lineTo(xm, yZero); targetCtx.stroke();
+        targetCtx.strokeStyle = v1 >= 0 ? '#46b9ac' : '#d36566';
+        targetCtx.beginPath(); targetCtx.moveTo(xm, yZero); targetCtx.lineTo(x1, y1); targetCtx.stroke();
+      }
+    }
+
+    // Highlight endpoint dot
+    const lastV = distSeries[nW - 1];
+    targetCtx.fillStyle = lastV >= 0 ? '#46b9ac' : '#d36566';
+    targetCtx.beginPath();
+    targetCtx.arc(xFor(nW - 1), yFor(lastV), 4.8, 0, Math.PI * 2);
+    targetCtx.fill();
+    targetCtx.strokeStyle = '#1b1d22';
+    targetCtx.lineWidth = 1.6;
+    targetCtx.stroke();
+  }
+
+  // Compute scoped player statistics for Year or Semester views
+  function computePlayerScopedData(pIdx, scopeKey) {
+    const isSem = isSemesterPeriod(scopeKey);
+    const subsetWeeks = [];
+    const globalIndices = [];
+    for (let w = 0; w < ALL_WEEKS.length; w++) {
+      const sem = ALL_WEEKS[w][1];
+      if ((isSem && sem === scopeKey) || (!isSem && sem.endsWith(scopeKey))) {
+        subsetWeeks.push(ALL_WEEKS[w]);
+        globalIndices.push(w);
+      }
+    }
+    const tl = buildTimeline(subsetWeeks, PLAYERS, 'pts');
+    const nW = tl.numWeeks;
+    let pts = 0, w = 0, l = 0, d = 0, t = 0, top8Weeks = 0;
+    const distSeries = new Float64Array(nW);
+    const weekDates = [];
+    const weekLog = [];
+
+    for (let wi = 0; wi < nW; wi++) {
+      const [dtStr, , entries] = subsetWeeks[wi];
+      weekDates.push(dtStr);
+      const cumSc = tl.cumScores[wi][pIdx];
+      const cut8 = tl.weekTop8Cut[wi];
+      const wkRank = tl.weekRanks[wi][pIdx];
+      distSeries[wi] = cumSc - cut8;
+      if (wkRank <= 8) top8Weeks++;
+
+      let gPts = 0, gW = 0, gL = 0, gD = 0, played = false;
+      for (let i = 0; i < entries.length; i++) {
+        if (entries[i][0] === pIdx) {
+          played = true;
+          gPts += entries[i][1] || 0;
+          gW += entries[i][2] || 0;
+          gL += entries[i][3] || 0;
+          gD += entries[i][4] || 0;
+        }
+      }
+      if (played) {
+        pts += gPts; w += gW; l += gL; d += gD; t += 1;
+        weekLog.push({
+          date: dtStr,
+          rank: wkRank,
+          gain: gPts,
+          cum: cumSc,
+          w: gW, l: gL, d: gD,
+          margin: cumSc - cut8
+        });
+      }
+    }
+
+    const m = w + l + d;
+    const wl = w + l;
+    let wr = 0, sd = 0;
+    if (wl > 0) {
+      const pHat = w / wl;
+      wr = round1(100 * pHat);
+      sd = round1(100 * Math.sqrt(pHat * (1 - pHat) / wl));
+    }
+    const avg = t > 0 ? round1(pts / t) : 0;
+    const finalRank = nW > 0 ? tl.weekRanks[nW - 1][pIdx] : 999;
+    const cut8Final = nW > 0 ? tl.weekTop8Cut[nW - 1] : 0;
+
+    // Find 9th place score at final week of semester
+    let ninthPts = 0;
+    if (nW > 0) {
+      const lastRanks = tl.weekRanks[nW - 1];
+      for (let i = 0; i < PLAYERS.length; i++) {
+        if (lastRanks[i] === 9) { ninthPts = tl.cumScores[nW - 1][i]; break; }
+      }
+    }
+
+    const gMin = globalIndices.length > 0 ? globalIndices[0] : 0;
+    const gMax = globalIndices.length > 0 ? globalIndices[globalIndices.length - 1] : 0;
+    const roll5Subset = (PLAYERS[pIdx].roll5 || []).filter(pt => pt[0] >= gMin && pt[0] <= gMax);
+
+    return {
+      scopeKey, isSem, nW, pts, w, l, d, m, t, wr, sd, avg,
+      rank: finalRank, top8Weeks, cut8Final, ninthPts,
+      distSeries, weekDates, weekLog,
+      gMin, gMax, roll5Subset
+    };
+  }
+
+  function populateModalPeriodSelects(pIdx) {
+    const p = PLAYERS[pIdx];
+    const { years, sems } = getAvailablePeriods();
+    const semTournMap = new Map((p.sems || []).map(s => [s[0], s[3]]));
+    const yearTournMap = new Map();
+    for (const s of (p.sems || [])) {
+      const y = s[0].slice(-4);
+      yearTournMap.set(y, (yearTournMap.get(y) || 0) + s[3]);
+    }
+
+    // Newest first so recent years & semesters are right at top
+    modalYearSelect.innerHTML = years.slice().reverse().map(y => {
+      const cnt = yearTournMap.get(y) || 0;
+      return `<option value="${y}">Ano ${y}${cnt > 0 ? ` (${cnt}t)` : ' (—)'}</option>`;
     }).join('');
+    if (years.includes(state.modalYearKey)) {
+      modalYearSelect.value = state.modalYearKey;
+    }
 
-    lockBodyScroll();
-    playerModal.classList.add('open');
-    const modalBodyEl = playerModal.querySelector('.modal-body');
-    if (modalBodyEl) modalBodyEl.scrollTop = 0;
+    modalSemSelect.innerHTML = sems.slice().reverse().map(s => {
+      const cnt = semTournMap.get(s) || 0;
+      return `<option value="${s}">${s}${cnt > 0 ? ` (${cnt}t)` : ' (—)'}</option>`;
+    }).join('');
+    if (sems.includes(state.modalSemKey)) {
+      modalSemSelect.value = state.modalSemKey;
+    }
+  }
+
+  function renderPlayerModal() {
+    if (state.selectedPlayerIdx === null) return;
+    const pIdx = state.selectedPlayerIdx;
+    const p = PLAYERS[pIdx];
+    const scope = state.modalScope;
+    const { years } = getAvailablePeriods();
+    const spanLabel = years.length >= 2 ? `${years[0]}–${years[years.length - 1]}` : (years[0] || '');
+
+    modalPlayerName.textContent = p.name;
+
+    // Update scope pills & dropdown values + active highlight (never rebuild select innerHTML here so dropdowns stay smooth)
+    scopeBtnAll.textContent = `🌐 Geral (${spanLabel})`;
+    scopeBtnAll.classList.toggle('active', scope === 'all');
+    scopeGroupYear.classList.toggle('active', scope === 'year');
+    scopeGroupSem.classList.toggle('active', scope === 'sem');
+    if (modalYearSelect.value !== state.modalYearKey) modalYearSelect.value = state.modalYearKey;
+    if (modalSemSelect.value !== state.modalSemKey) modalSemSelect.value = state.modalSemKey;
+
+    // Reset accent classes on stat values/subs
+    mPts.className = 'stat-value';
+    mRecord.className = 'stat-value';
+    mRank.className = 'stat-sub';
+    mTop8Weeks.className = 'stat-sub';
 
     const dpr = window.devicePixelRatio || 1;
     const rect = distCanvas.getBoundingClientRect();
@@ -1765,19 +2163,291 @@
     const dCtx = distCanvas.getContext('2d');
     dCtx.scale(dpr, dpr);
 
-    const roll5 = p.roll5 || [];
-    const { years } = getAvailablePeriods();
-    const spanLabel = years.length >= 2 ? `${years[0]}–${years[years.length - 1]}` : (years[0] || '');
     const mLast5Title = document.getElementById('mLast5Title');
     const mDistLegend = document.getElementById('mDistLegend');
-    if (mLast5Title) mLast5Title.textContent = `Tendência de Winrate (${spanLabel})`;
-    if (mDistLegend) {
+
+    if (scope === 'all') {
+      const rank = finalRanks[pIdx];
+      mCard1Label.textContent = 'Pontuação Final';
+      mPts.textContent = `${fmtInt(p.pts)} pts`;
+      mRank.textContent = `${rank}º colocado`;
+
+      mCampLabel.textContent = `Campanha (${p.m} partidas)`;
+      mRecord.textContent = `${p.w}V - ${p.d}E - ${p.l}D`;
+      mTop8Weeks.textContent = `${p.top8} de ${FULL_NUM_WEEKS} semanas no Top 8`;
+
+      mCard3Label.textContent = 'Winrate';
+      mWinrate.textContent = `${fmtNum(p.wr, 1)}% ± ${fmtNum(p.sd, 1)}%`;
+      mWinrateSub.textContent = 'Desvio padrão entre jogos';
+
+      mCard4Label.textContent = 'Torneios';
+      mTournaments.textContent = `${p.t} ${p.t === 1 ? 'torneio' : 'torneios'}`;
+      mAvgPts.textContent = `Média: ${fmtNum(p.avg, 1)} pts/torneio`;
+
+      const roll5 = p.roll5 || [];
+      mLast5Title.textContent = `Tendência de Winrate (${spanLabel})`;
       const curWr = roll5.length > 0 ? roll5[roll5.length - 1][1] : 0;
       mDistLegend.textContent = `Atual (últ. 5): ${fmtNum(curWr, 1)}%`;
+      drawLast5Chart(dCtx, cw, ch, roll5, 0, Math.max(1, FULL_TL.numWeeks - 1), true);
+
+      const semRows = p.sems || [];
+      mHistoryTitle.textContent = 'Desempenho Semestre a Semestre';
+      mHistoryCount.textContent = `${semRows.length} ${semRows.length === 1 ? 'semestre' : 'semestres'} disputados`;
+      mHistoryHead.className = 'sem-table-head';
+      mHistoryHead.innerHTML = `
+        <span>Semestre</span>
+        <span style="text-align:center;">Pos.</span>
+        <span style="text-align:right;">Pontos</span>
+        <span style="text-align:center;">Torneios</span>
+        <span style="text-align:center;">Winrate</span>
+        <span style="text-align:right;">Méd./Torn.</span>
+      `;
+      mHistoryList.innerHTML = semRows.map(s => {
+        const [sem, sRank, sPts, sT, sTot, sWr, sSd, sAvg] = s;
+        const wrStr = `${fmtNum(sWr, 1)}% (±${fmtNum(sSd, 1)}%)`;
+        return `
+          <div class="history-row clickable ${sRank <= 8 ? 'in-top8' : ''}" data-jump-sem="${sem}" title="Clique para ver a luta pelo Top 8 em ${sem}">
+            <span class="h-sem">${sem}</span>
+            <span class="h-rank ${sRank <= 8 ? 'top8' : ''}">${sRank}º</span>
+            <span class="h-pts">${fmtInt(sPts)}</span>
+            <span class="h-torneios">${sT}/${sTot}</span>
+            <span class="h-wr">${wrStr}</span>
+            <span class="h-avg">${fmtNum(sAvg, 1)}</span>
+          </div>
+        `;
+      }).join('');
+    } else if (scope === 'year') {
+      const yrData = computePlayerScopedData(pIdx, state.modalYearKey);
+      mCard1Label.textContent = `Pontuação em ${yrData.scopeKey}`;
+      mPts.textContent = `${fmtInt(yrData.pts)} pts`;
+      mRank.textContent = yrData.t > 0 ? `${yrData.rank}º colocado no ano` : 'Não jogou neste ano';
+
+      mCampLabel.textContent = `Campanha em ${yrData.scopeKey} (${yrData.m} part.)`;
+      mRecord.textContent = `${yrData.w}V - ${yrData.d}E - ${yrData.l}D`;
+      mTop8Weeks.textContent = `${yrData.t} de ${yrData.nW} torneios disputados no ano`;
+
+      mCard3Label.textContent = `Winrate (${yrData.scopeKey})`;
+      mWinrate.textContent = yrData.m > 0 ? `${fmtNum(yrData.wr, 1)}% ± ${fmtNum(yrData.sd, 1)}%` : '—';
+      mWinrateSub.textContent = 'Desvio padrão entre jogos no ano';
+
+      mCard4Label.textContent = `Torneios (${yrData.scopeKey})`;
+      mTournaments.textContent = `${yrData.t} ${yrData.t === 1 ? 'torneio' : 'torneios'}`;
+      mAvgPts.textContent = `Média: ${fmtNum(yrData.avg, 1)} pts/torneio`;
+
+      mLast5Title.textContent = `Tendência de Winrate (${yrData.scopeKey})`;
+      const curWr = yrData.roll5Subset.length > 0 ? yrData.roll5Subset[yrData.roll5Subset.length - 1][1] : 0;
+      mDistLegend.textContent = yrData.roll5Subset.length > 0 ? `Último no ano (últ. 5): ${fmtNum(curWr, 1)}%` : 'Sem registros';
+      drawLast5Chart(dCtx, cw, ch, yrData.roll5Subset, yrData.gMin, yrData.gMax, false);
+
+      const semRows = (p.sems || []).filter(s => s[0].endsWith(yrData.scopeKey));
+      mHistoryTitle.textContent = `Semestres de ${yrData.scopeKey}`;
+      mHistoryCount.textContent = `${semRows.length} ${semRows.length === 1 ? 'semestre' : 'semestres'}`;
+      mHistoryHead.className = 'sem-table-head';
+      mHistoryHead.innerHTML = `
+        <span>Semestre</span>
+        <span style="text-align:center;">Pos.</span>
+        <span style="text-align:right;">Pontos</span>
+        <span style="text-align:center;">Torneios</span>
+        <span style="text-align:center;">Winrate</span>
+        <span style="text-align:right;">Méd./Torn.</span>
+      `;
+      mHistoryList.innerHTML = semRows.length === 0
+        ? '<div class="history-row"><span style="grid-column:1/-1;text-align:center;color:#9ca3af;">Nenhuma participação registrada neste ano</span></div>'
+        : semRows.map(s => {
+            const [sem, sRank, sPts, sT, sTot, sWr, sSd, sAvg] = s;
+            const wrStr = `${fmtNum(sWr, 1)}% (±${fmtNum(sSd, 1)}%)`;
+            return `
+              <div class="history-row clickable ${sRank <= 8 ? 'in-top8' : ''}" data-jump-sem="${sem}" title="Clique para ver a luta pelo Top 8 em ${sem}">
+                <span class="h-sem">${sem}</span>
+                <span class="h-rank ${sRank <= 8 ? 'top8' : ''}">${sRank}º</span>
+                <span class="h-pts">${fmtInt(sPts)}</span>
+                <span class="h-torneios">${sT}/${sTot}</span>
+                <span class="h-wr">${wrStr}</span>
+                <span class="h-avg">${fmtNum(sAvg, 1)}</span>
+              </div>
+            `;
+          }).join('');
+    } else {
+      // Semester view — focused on the Top 8 fight!
+      const sData = computePlayerScopedData(pIdx, state.modalSemKey);
+      const inTop8 = sData.t > 0 && sData.rank <= 8;
+      const marginVs8 = sData.pts - sData.cut8Final;
+      const marginVs9 = sData.pts - sData.ninthPts;
+
+      mCard1Label.textContent = `Ranking ${sData.scopeKey}`;
+      mPts.textContent = sData.t > 0 ? `${sData.rank}º · ${fmtInt(sData.pts)} pts` : '0 pts';
+      if (sData.t === 0) {
+        mRank.textContent = 'Não disputou este semestre';
+      } else if (inTop8) {
+        mRank.textContent = '✅ Na Zona do Top 8';
+        mRank.classList.add('top8-in');
+      } else {
+        mRank.textContent = '❌ Fora do Top 8';
+        mRank.classList.add('top8-out');
+      }
+
+      mCampLabel.textContent = 'Margem p/ Corte Top 8';
+      if (sData.t === 0) {
+        mRecord.textContent = `-${fmtInt(sData.cut8Final)} pts`;
+        mRecord.classList.add('pos-down');
+        mTop8Weeks.textContent = `Corte #8 atual: ${fmtInt(sData.cut8Final)} pts`;
+      } else if (inTop8) {
+        mRecord.textContent = `+${fmtInt(marginVs9)} pts`;
+        mRecord.classList.add('pos-up');
+        mTop8Weeks.textContent = `Acima do #9 (${fmtInt(sData.ninthPts)} pts) · #8 tem ${fmtInt(sData.cut8Final)} pts`;
+      } else {
+        mRecord.textContent = `-${fmtInt(Math.abs(marginVs8))} pts`;
+        mRecord.classList.add('pos-down');
+        mTop8Weeks.textContent = `Atrás do #8 (Corte Top 8: ${fmtInt(sData.cut8Final)} pts)`;
+      }
+
+      mCard3Label.textContent = `Permanência no Top 8 (${sData.scopeKey})`;
+      mWinrate.textContent = `${sData.top8Weeks} de ${sData.nW} sem.`;
+      mWinrateSub.textContent = `Campanha: ${sData.w}V - ${sData.d}E - ${sData.l}D (${sData.m} part.)`;
+
+      mCard4Label.textContent = `Winrate & Presenças (${sData.scopeKey})`;
+      mTournaments.textContent = sData.m > 0 ? `${fmtNum(sData.wr, 1)}% ± ${fmtNum(sData.sd, 1)}%` : '—';
+      mAvgPts.textContent = `${sData.t}/${sData.nW} torn. · Média ${fmtNum(sData.avg, 1)} pts/t`;
+
+      mLast5Title.textContent = `Luta pelo Top 8 — Distância para o Corte (${sData.scopeKey})`;
+      mDistLegend.textContent = marginVs8 >= 0
+        ? `Atual: +${fmtInt(marginVs8)} pts vs #8`
+        : `Atual: -${fmtInt(Math.abs(marginVs8))} pts vs #8`;
+      drawTop8DistChart(dCtx, cw, ch, sData.distSeries, sData.weekDates);
+
+      mHistoryTitle.textContent = `Etapa a Etapa em ${sData.scopeKey}`;
+      mHistoryCount.textContent = `${sData.weekLog.length} de ${sData.nW} etapas jogadas`;
+      mHistoryHead.className = 'sem-table-head week-mode';
+      mHistoryHead.innerHTML = `
+        <span>Data</span>
+        <span style="text-align:center;">Pos.</span>
+        <span style="text-align:right;">+Pts</span>
+        <span style="text-align:right;">Acum.</span>
+        <span style="text-align:center;">V-E-D</span>
+        <span style="text-align:right;">vs #8</span>
+      `;
+      const revLog = sData.weekLog.slice().reverse();
+      mHistoryList.innerHTML = revLog.length === 0
+        ? '<div class="history-row week-mode"><span style="grid-column:1/-1;text-align:center;color:#9ca3af;">Nenhuma etapa disputada neste semestre</span></div>'
+        : revLog.map(wk => {
+            const mCls = wk.margin > 0 ? 'h-margin-in' : (wk.margin === 0 ? 'h-margin-cut' : 'h-margin-out');
+            const mTxt = wk.margin > 0 ? `+${wk.margin} pts` : (wk.margin === 0 ? '0 (Corte)' : `${wk.margin} pts`);
+            return `
+              <div class="history-row week-mode ${wk.rank <= 8 ? 'in-top8' : ''}">
+                <span class="h-sem">${wk.date}</span>
+                <span class="h-rank ${wk.rank <= 8 ? 'top8' : ''}">${wk.rank}º</span>
+                <span class="h-avg">+${wk.gain}</span>
+                <span class="h-pts">${fmtInt(wk.cum)}</span>
+                <span class="h-torneios">${wk.w}-${wk.d}-${wk.l}</span>
+                <span class="${mCls}">${mTxt}</span>
+              </div>
+            `;
+          }).join('');
     }
-    drawLast5Chart(dCtx, cw, ch, roll5);
+  }
+
+  // Player Detail Modal open/close
+  function openPlayerModal(pIdx, forcedScope = null) {
+    if (pIdx < 0 || pIdx >= PLAYERS.length) return;
+    if (compareModal.classList.contains('open')) compareModal.classList.remove('open');
+    state.selectedPlayerIdx = pIdx;
+    const p = PLAYERS[pIdx];
+    const { years, sems } = getAvailablePeriods();
+    const latestSem = sems[sems.length - 1] || LIVE_CONFIG.semester;
+    const latestYear = years[years.length - 1] || latestSem.slice(-4);
+    const pSems = p.sems || [];
+    const pLastSem = pSems.length > 0 ? pSems[pSems.length - 1][0] : latestSem;
+
+    if (isSemesterPeriod(state.period)) {
+      state.modalSemKey = state.period;
+      state.modalYearKey = state.period.slice(-4);
+      state.modalScope = forcedScope || 'sem';
+    } else if (/^\d{4}$/.test(state.period)) {
+      state.modalYearKey = state.period;
+      const semInYear = pSems.filter(s => s[0].endsWith(state.period));
+      const anySemInYear = sems.filter(s => s.endsWith(state.period));
+      state.modalSemKey = semInYear.length > 0
+        ? semInYear[semInYear.length - 1][0]
+        : (anySemInYear[anySemInYear.length - 1] || latestSem);
+      state.modalScope = forcedScope || 'year';
+    } else {
+      state.modalSemKey = pLastSem;
+      state.modalYearKey = pLastSem.slice(-4) || latestYear;
+      state.modalScope = forcedScope || 'all';
+    }
+
+    populateModalPeriodSelects(pIdx);
+    lockBodyScroll();
+    playerModal.classList.add('open');
+    const modalBodyEl = playerModal.querySelector('.modal-body');
+    if (modalBodyEl) modalBodyEl.scrollTop = 0;
+
+    renderPlayerModal();
     syncBrowserUrl();
   }
+
+  scopeBtnAll.addEventListener('click', () => {
+    if (state.modalScope === 'all') return;
+    state.modalScope = 'all';
+    renderPlayerModal();
+  });
+  scopeBtnYear.addEventListener('click', () => {
+    state.modalScope = 'year';
+    renderPlayerModal();
+  });
+  scopeBtnSem.addEventListener('click', () => {
+    state.modalScope = 'sem';
+    renderPlayerModal();
+  });
+  scopeGroupYear.addEventListener('click', (e) => {
+    if (e.target === modalYearSelect) return;
+    if (state.modalScope !== 'year') {
+      state.modalScope = 'year';
+      renderPlayerModal();
+    }
+  });
+  scopeGroupSem.addEventListener('click', (e) => {
+    if (e.target === modalSemSelect) return;
+    if (state.modalScope !== 'sem') {
+      state.modalScope = 'sem';
+      renderPlayerModal();
+    }
+  });
+  modalYearSelect.addEventListener('focus', () => {
+    if (state.modalScope !== 'year') {
+      state.modalScope = 'year';
+      renderPlayerModal();
+    }
+  });
+  modalSemSelect.addEventListener('focus', () => {
+    if (state.modalScope !== 'sem') {
+      state.modalScope = 'sem';
+      renderPlayerModal();
+    }
+  });
+  modalYearSelect.addEventListener('change', (e) => {
+    state.modalYearKey = e.target.value;
+    state.modalScope = 'year';
+    renderPlayerModal();
+  });
+  modalSemSelect.addEventListener('change', (e) => {
+    state.modalSemKey = e.target.value;
+    state.modalYearKey = state.modalSemKey.slice(-4);
+    state.modalScope = 'sem';
+    renderPlayerModal();
+  });
+
+  mHistoryList.addEventListener('click', (e) => {
+    const row = e.target.closest('.history-row[data-jump-sem]');
+    if (!row) return;
+    const sem = row.dataset.jumpSem;
+    if (isSemesterPeriod(sem)) {
+      state.modalSemKey = sem;
+      state.modalYearKey = sem.slice(-4);
+      state.modalScope = 'sem';
+      renderPlayerModal();
+    }
+  });
 
   function closePlayerModal() {
     playerModal.classList.remove('open');
@@ -1825,10 +2495,10 @@
     const g = c.getContext('2d');
     g.scale(2, 2);
 
-    g.fillStyle = '#0f172a';
+    g.fillStyle = '#1e2025';
     g.fillRect(0, 0, W, H);
 
-    g.fillStyle = '#131d33';
+    g.fillStyle = '#25262b';
     g.fillRect(0, 0, W, headerH);
     g.fillStyle = '#ffffff';
     g.font = '800 28px Inter, system-ui, sans-serif';
@@ -1860,8 +2530,8 @@
       const x = 28 + col * (cw + 16);
       const y = headerH + 18 + row * (ch + 14);
 
-      g.fillStyle = '#152036';
-      g.strokeStyle = '#24324d';
+      g.fillStyle = '#25262b';
+      g.strokeStyle = '#383b45';
       g.lineWidth = 1;
       g.beginPath();
       g.roundRect(x, y, cw, ch, 12);
@@ -1968,7 +2638,7 @@
 
   function drawCompareChart(targetCtx, W, H, pAIdx, pBIdx, mode) {
     targetCtx.clearRect(0, 0, W, H);
-    targetCtx.fillStyle = '#0d1526';
+    targetCtx.fillStyle = '#1b1d22';
     targetCtx.fillRect(0, 0, W, H);
 
     const pA = PLAYERS[pAIdx];
@@ -1979,8 +2649,8 @@
     const nW = FULL_TL.numWeeks;
     const xFor = (wIdx) => padL + (wIdx / Math.max(1, nW - 1)) * plotW;
 
-    const colorA = '#38bdf8';
-    const colorB = '#f59e0b';
+    const colorA = '#46b9ac';
+    const colorB = '#dba74e';
 
     // Year markers
     targetCtx.fillStyle = '#64748b';
@@ -2324,7 +2994,7 @@
 
     if (openPlayerName) {
       const newIdx = PLAYERS.findIndex(p => p.name === openPlayerName);
-      if (newIdx >= 0) openPlayerModal(newIdx);
+      if (newIdx >= 0) openPlayerModal(newIdx, state.modalScope);
     } else if (openCompareNames) {
       const newA = PLAYERS.findIndex(p => p.name === openCompareNames[0]);
       const newB = PLAYERS.findIndex(p => p.name === openCompareNames[1]);
@@ -2398,4 +3068,9 @@
   }
 
   syncLive2S2026(false);
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(() => {
+      if (!state.playing) renderFrame(state.progress);
+    });
+  }
 })();
