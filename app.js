@@ -556,8 +556,8 @@
     mobileMode: window.innerWidth <= 640,
     recording: false,
     selectedPlayerIdx: null,
-    compareAIdx: 0,
-    compareBIdx: 1,
+    compareAIdx: null,
+    compareBIdx: null,
     compareChartMode: 'pts', // 'pts' | 'roll5'
     savedScrollY: 0
   };
@@ -1956,8 +1956,8 @@
     compareSelectA.innerHTML = htmlOpts;
     compareSelectB.innerHTML = htmlOpts;
     if (sortedPlayersFinal.length >= 2) {
-      if (state.compareAIdx < 0 || state.compareAIdx >= PLAYERS.length) state.compareAIdx = sortedPlayersFinal[0].idx;
-      if (state.compareBIdx < 0 || state.compareBIdx >= PLAYERS.length || state.compareBIdx === state.compareAIdx) {
+      if (state.compareAIdx === null || state.compareAIdx < 0 || state.compareAIdx >= PLAYERS.length) state.compareAIdx = sortedPlayersFinal[0].idx;
+      if (state.compareBIdx === null || state.compareBIdx < 0 || state.compareBIdx >= PLAYERS.length || state.compareBIdx === state.compareAIdx) {
         const alt = sortedPlayersFinal.find(x => x.idx !== state.compareAIdx);
         state.compareBIdx = alt ? alt.idx : state.compareAIdx;
       }
@@ -2192,10 +2192,8 @@
   compareBtn.addEventListener('click', () => {
     const defA = sortedPlayersFinal[0] ? sortedPlayersFinal[0].idx : 0;
     const defB = sortedPlayersFinal[1] ? sortedPlayersFinal[1].idx : 0;
-    openCompareModal(
-      state.compareAIdx !== state.compareBIdx ? state.compareAIdx : defA,
-      state.compareAIdx !== state.compareBIdx ? state.compareBIdx : defB
-    );
+    const hasPrev = state.compareAIdx !== null && state.compareBIdx !== null && state.compareAIdx !== state.compareBIdx;
+    openCompareModal(hasPrev ? state.compareAIdx : defA, hasPrev ? state.compareBIdx : defB);
   });
   compareCloseBtn.addEventListener('click', closeCompareModal);
   compareModal.addEventListener('click', (e) => { if (e.target === compareModal) closeCompareModal(); });
