@@ -2,7 +2,7 @@ name: Notificar Novo Torneio
 
 on:
   schedule:
-    - cron: '2-59/5 * * * *' # Roda automaticamente a cada 30 minutos
+    - cron: '2-59/5 * * * *' # Roda automaticamente a cada 5 minutos
   workflow_dispatch:
     inputs:
       teste:
@@ -28,6 +28,7 @@ jobs:
       - name: Verificar planilha e notificar
         env:
           MODO_TESTE: ${{ github.event.inputs.teste || 'false' }}
+          NTFY_TOPICO: ${{ secrets.NTFY_TOPICO }}
         run: python notificar_torneio.py
 
       - name: Salvar última data verificada
