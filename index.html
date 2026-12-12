@@ -105,7 +105,17 @@
   <div class="modal-backdrop" id="playerModal" role="dialog" aria-modal="true" aria-labelledby="modalPlayerName">
     <div class="modal-box">
       <div class="modal-header">
-        <h2 class="modal-player-name" id="modalPlayerName">Jogador</h2>
+        <div class="modal-title-switcher" id="modalTitleSwitcher">
+          <button type="button" class="modal-player-trigger" id="modalPlayerTrigger" title="Clique para pesquisar e trocar de jogador">
+            <h2 class="modal-player-name" id="modalPlayerName">Jogador</h2>
+            <span class="modal-switch-hint">🔍 ▾</span>
+          </button>
+          <div class="modal-search-box" id="modalSearchBox">
+            <span class="search-icon">🔍</span>
+            <input type="text" id="modalPlayerSearch" class="search-input modal-search-input" placeholder="Pesquisar outro jogador..." autocomplete="off" />
+            <div class="search-dropdown modal-search-dropdown" id="modalSearchDropdown"></div>
+          </div>
+        </div>
         <div class="modal-actions">
           <button type="button" class="btn" id="modalCompareBtn" title="Comparar este jogador com outro">⚔️ Comparar</button>
           <button type="button" class="btn" id="modalShareBtn" title="Copiar link direto desta ficha">🔗 Link</button>

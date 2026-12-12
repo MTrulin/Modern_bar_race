@@ -548,6 +548,13 @@
   let weekMvps = FULL_TL.weekMvps;
   let yearStartIdx = FULL_TL.yearStartIdx;
 
+  function detectMobileViewport() {
+    const narrow = window.innerWidth <= 768;
+    const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+    const portraitTouch = coarse && window.innerHeight > window.innerWidth && window.innerWidth <= 920;
+    return narrow || portraitTouch;
+  }
+
   const SPEEDS = [0.5, 1.0, 1.5, 2.0, 3.0];
   let state = {
     period: 'ALL',
@@ -555,7 +562,8 @@
     progress: NUM_WEEKS - 1,
     playing: false,
     speedIdx: 1,
-    mobileMode: window.innerWidth <= 640,
+    mobileMode: detectMobileViewport(),
+    userToggledMode: false,
     recording: false,
     selectedPlayerIdx: null,
     modalScope: 'all', // 'all' | 'year' | 'sem'
@@ -608,7 +616,11 @@
 
   // Player Detail Modal DOM refs
   const playerModal = document.getElementById('playerModal');
+  const modalTitleSwitcher = document.getElementById('modalTitleSwitcher');
+  const modalPlayerTrigger = document.getElementById('modalPlayerTrigger');
   const modalPlayerName = document.getElementById('modalPlayerName');
+  const modalPlayerSearch = document.getElementById('modalPlayerSearch');
+  const modalSearchDropdown = document.getElementById('modalSearchDropdown');
   const modalCompareBtn = document.getElementById('modalCompareBtn');
   const modalShareBtn = document.getElementById('modalShareBtn');
   const modalPngBtn = document.getElementById('modalPngBtn');
@@ -1540,7 +1552,17 @@
   };
   scrubberContainer.addEventListener('pointerup', endScrub);
   scrubberContainer.addEventListener('pointercancel', endScrub);
-  window.addEventListener('resize', () => { renderScrubberTicks(); updateScrubberPosition(state.progress); });
+  window.addEventListener('resize', () => {
+    if (!state.userToggledMode) {
+      const shouldBeMobile = detectMobileViewport();
+      if (shouldBeMobile !== state.mobileMode) {
+        state.mobileMode = shouldBeMobile;
+        updateCanvasDimensions();
+      }
+    }
+    renderScrubberTicks();
+    updateScrubberPosition(state.progress);
+  });
 
   periodSelect.addEventListener('change', (e) => applyView(e.target.value, state.metric));
   metricSwitch.addEventListener('click', (e) => {
@@ -1555,6 +1577,7 @@
   });
 
   modeBtn.addEventListener('click', () => {
+    state.userToggledMode = true;
     state.mobileMode = !state.mobileMode;
     updateCanvasDimensions();
   });
@@ -2376,6 +2399,7 @@
       state.modalScope = forcedScope || 'all';
     }
 
+    closeModalPlayerSearch();
     populateModalPeriodSelects(pIdx);
     lockBodyScroll();
     playerModal.classList.add('open');
@@ -2449,7 +2473,72 @@
     }
   });
 
+  // Click player name inside Player Modal -> inline search to switch players
+  function renderModalSearchDropdown(query) {
+    const q = normName(query);
+    const matches = sortedPlayersFinal.filter(p => !q || normName(p.name).includes(q)).slice(0, 25);
+    if (matches.length === 0) {
+      modalSearchDropdown.innerHTML = '<div class="search-item"><span class="meta">Nenhum jogador encontrado</span></div>';
+    } else {
+      modalSearchDropdown.innerHTML = matches.map(p => `
+        <div class="search-item" data-mpidx="${p.idx}">
+          <span><strong>#${p.finalRank}</strong> ${p.name}</span>
+          <span class="meta">${fmtInt(p.pts)} pts · ${p.t} torn.</span>
+        </div>
+      `).join('');
+    }
+    modalSearchDropdown.classList.add('open');
+  }
+
+  function openModalPlayerSearch() {
+    modalTitleSwitcher.classList.add('searching');
+    modalPlayerSearch.value = '';
+    renderModalSearchDropdown('');
+    modalPlayerSearch.focus();
+  }
+
+  function closeModalPlayerSearch() {
+    modalTitleSwitcher.classList.remove('searching');
+    modalSearchDropdown.classList.remove('open');
+    modalPlayerSearch.value = '';
+  }
+
+  function switchModalToPlayer(newIdx) {
+    closeModalPlayerSearch();
+    if (newIdx < 0 || newIdx >= PLAYERS.length) return;
+    // Preserve active scope (Geral / Ano / Semestre) and chosen year/semester keys!
+    state.selectedPlayerIdx = newIdx;
+    populateModalPeriodSelects(newIdx);
+    const modalBodyEl = playerModal.querySelector('.modal-body');
+    if (modalBodyEl) modalBodyEl.scrollTop = 0;
+    renderPlayerModal();
+    syncBrowserUrl();
+  }
+
+  modalPlayerTrigger.addEventListener('click', openModalPlayerSearch);
+  modalPlayerSearch.addEventListener('input', () => renderModalSearchDropdown(modalPlayerSearch.value));
+  modalPlayerSearch.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      e.stopPropagation();
+      closeModalPlayerSearch();
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      const first = modalSearchDropdown.querySelector('.search-item[data-mpidx]');
+      if (first) switchModalToPlayer(parseInt(first.dataset.mpidx, 10));
+    }
+  });
+  modalSearchDropdown.addEventListener('click', (e) => {
+    const item = e.target.closest('.search-item[data-mpidx]');
+    if (item) switchModalToPlayer(parseInt(item.dataset.mpidx, 10));
+  });
+  document.addEventListener('click', (e) => {
+    if (modalTitleSwitcher.classList.contains('searching') && !e.target.closest('#modalTitleSwitcher')) {
+      closeModalPlayerSearch();
+    }
+  });
+
   function closePlayerModal() {
+    closeModalPlayerSearch();
     playerModal.classList.remove('open');
     state.selectedPlayerIdx = null;
     unlockBodyScrollIfNoModal();
