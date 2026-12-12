@@ -6,12 +6,14 @@ import urllib.request
 
 SPREADSHEET_ID = "1BjaihYOGkMi5TJyt8fOigRs7er7e0XbHoNbsaU48yy4"
 ABA = "Pontos_ate_semana"
-NTFY_TOPICO = "rank-modern-bora-2026-x9k2"  # <-- Coloque o MESMO nome do app ntfy
+NTFY_TOPICO = os.environ.get("NTFY_TOPICO", "").strip()  # Configurado em GitHub Secrets
 SITE_URL = "https://mtrulin.github.io/Modern_bar_race/"  # Link do site no GitHub Pages
 ARQUIVO_ESTADO = "ultima_data.txt"
 
 
 def enviar_ntfy(titulo, mensagem):
+    if not NTFY_TOPICO:
+        raise RuntimeError('Secret NTFY_TOPICO não configurado no GitHub Actions.')
     dados = {
         "topic": NTFY_TOPICO.strip(),
         "title": titulo,
