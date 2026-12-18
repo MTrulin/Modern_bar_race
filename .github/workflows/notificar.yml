@@ -37,7 +37,7 @@ jobs:
             git config user.name "github-actions[bot]"
             git config user.email "github-actions[bot]@users.noreply.github.com"
             git add ultima_data.txt
-            [ -f ultima_varredura_goldfish.txt ] && git add ultima_varredura_goldfish.txt
+            [ -f ultima_varredura_mtgo.txt ] && git add ultima_varredura_mtgo.txt
             git commit -m "Atualiza ultima data notificada"
             git push
           fi
