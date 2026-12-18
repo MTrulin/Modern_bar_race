@@ -109,7 +109,7 @@ def verificar_goldfish():
 
     ultima_varredura = str(info.get("data", "")).strip()
     if not ultima_varredura:
-        print("[MTG Goldfish] Nenhuma varredura encontrada no Histórico.")
+        print("[MTGO] Nenhuma varredura encontrada no Histórico.")
         return
 
     salva = ""
@@ -118,7 +118,7 @@ def verificar_goldfish():
             salva = f.read().strip()
 
     if ultima_varredura == salva:
-        print("[MTG Goldfish] Sem nova varredura. Última continua sendo:", ultima_varredura)
+        print("[MTGO] Sem nova varredura. Última continua sendo:", ultima_varredura)
         return
 
     n_l = int(info.get("lantern", 0))
@@ -130,7 +130,7 @@ def verificar_goldfish():
     teve_erro = bool(status) and not status.startswith("✓")
 
     if teve_erro:
-        titulo = f"⚠️ MTG Goldfish — Falha na Varredura ({ultima_varredura})"
+        titulo = f"⚠️ MTGO — Falha na Varredura ({ultima_varredura})"
         mensagem = (
             f"Status: {status}\n"
             f"Lantern: {n_l} | Scales: {n_s} | Affinity: {n_a}\n"
@@ -139,7 +139,7 @@ def verificar_goldfish():
         tags = ["warning", "black_joker"]
         priority = 4
     else:
-        titulo = f"MTG Goldfish — Varredura ({ultima_varredura})"
+        titulo = f"MTGO — Varredura ({ultima_varredura})"
         mensagem = (
             f"Lantern: {n_l}\n"
             f"Scales: {n_s}\n"
@@ -177,7 +177,7 @@ def main():
     try:
         verificar_goldfish()
     except Exception as e:
-        print("[MTG Goldfish] Erro:", e)
+        print("[MTGO] Erro:", e)
 
 
 if __name__ == "__main__":
