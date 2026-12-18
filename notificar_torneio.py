@@ -10,7 +10,7 @@ NTFY_TOPICO = os.environ.get("NTFY_TOPICO", "").strip()  # Configurado em GitHub
 SITE_URL = "https://mtrulin.github.io/Modern_bar_race/"  # Link do site no GitHub Pages
 ARQUIVO_ESTADO = "ultima_data.txt"
 
-GOLDFISH_HISTORICO_URL = (
+MTGO_HISTORICO_URL = (
     "https://script.google.com/macros/s/"
     "AKfycbzCeEZTg8jpjTbQizZBLOYWBUozx6IQFECZfJcti0hJ9WmOu5Ibo9wgowBxTTDUfNO4/exec"
 )
@@ -18,7 +18,7 @@ LANTERN_HISTORICO_URL = (
     "https://docs.google.com/spreadsheets/d/"
     "1k4dfiVoN2EGlCm1iKL1GOOjjT-0QyZOLry_s7j4lwtY/edit#gid=2026121801"
 )
-ARQUIVO_ESTADO_GOLDFISH = "ultima_varredura_goldfish.txt"
+ARQUIVO_ESTADO_MTGO = "ultima_varredura_mtgo.txt"
 
 
 def enviar_ntfy(titulo, mensagem, click_url=SITE_URL, tags=None, priority=4):
@@ -100,9 +100,9 @@ def verificar_ranking_modern():
         f.write(ultima_data)
 
 
-def verificar_goldfish():
+def verificar_mtgo():
     req = urllib.request.Request(
-        GOLDFISH_HISTORICO_URL, headers={"User-Agent": "Mozilla/5.0"}
+        MTGO_HISTORICO_URL, headers={"User-Agent": "Mozilla/5.0"}
     )
     with urllib.request.urlopen(req, timeout=25) as resp:
         info = json.loads(resp.read().decode("utf-8"))
@@ -113,8 +113,8 @@ def verificar_goldfish():
         return
 
     salva = ""
-    if os.path.exists(ARQUIVO_ESTADO_GOLDFISH):
-        with open(ARQUIVO_ESTADO_GOLDFISH, "r", encoding="utf-8") as f:
+    if os.path.exists(ARQUIVO_ESTADO_MTGO):
+        with open(ARQUIVO_ESTADO_MTGO, "r", encoding="utf-8") as f:
             salva = f.read().strip()
 
     if ultima_varredura == salva:
@@ -157,7 +157,7 @@ def verificar_goldfish():
         priority=priority,
     )
 
-    with open(ARQUIVO_ESTADO_GOLDFISH, "w", encoding="utf-8") as f:
+    with open(ARQUIVO_ESTADO_MTGO, "w", encoding="utf-8") as f:
         f.write(ultima_varredura)
 
 
@@ -175,7 +175,7 @@ def main():
         print("[Ranking Modern] Erro:", e)
 
     try:
-        verificar_goldfish()
+        verificar_mtgo()
     except Exception as e:
         print("[MTGO] Erro:", e)
 
