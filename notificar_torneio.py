@@ -10,19 +10,29 @@ NTFY_TOPICO = os.environ.get("NTFY_TOPICO", "").strip()  # Configurado em GitHub
 SITE_URL = "https://mtrulin.github.io/Modern_bar_race/"  # Link do site no GitHub Pages
 ARQUIVO_ESTADO = "ultima_data.txt"
 
+GOLDFISH_HISTORICO_URL = (
+    "https://script.google.com/macros/s/"
+    "AKfycbzCeEZTg8jpjTbQizZBLOYWBUozx6IQFECZfJcti0hJ9WmOu5Ibo9wgowBxTTDUfNO4/exec"
+)
+LANTERN_HISTORICO_URL = (
+    "https://docs.google.com/spreadsheets/d/"
+    "1k4dfiVoN2EGlCm1iKL1GOOjjT-0QyZOLry_s7j4lwtY/edit#gid=2026121801"
+)
+ARQUIVO_ESTADO_GOLDFISH = "ultima_varredura_goldfish.txt"
 
-def enviar_ntfy(titulo, mensagem):
+
+def enviar_ntfy(titulo, mensagem, click_url=SITE_URL, tags=None, priority=4):
     if not NTFY_TOPICO:
-        raise RuntimeError('Secret NTFY_TOPICO não configurado no GitHub Actions.')
+        raise RuntimeError("Secret NTFY_TOPICO não configurado no GitHub Actions.")
     dados = {
         "topic": NTFY_TOPICO.strip(),
         "title": titulo,
         "message": mensagem,
-        "priority": 4,
-        "tags": ["trophy", "sparkles"],
+        "priority": priority,
+        "tags": tags if tags is not None else ["trophy", "sparkles"],
     }
-    if SITE_URL.startswith("http"):
-        dados["click"] = SITE_URL
+    if click_url and click_url.startswith("http"):
+        dados["click"] = click_url
 
     req = urllib.request.Request(
         "https://ntfy.sh",
@@ -45,17 +55,10 @@ def ler_planilha():
     return list(csv.reader(io.StringIO(texto)))
 
 
-def main():
-    if os.environ.get("MODO_TESTE") == "true":
-        enviar_ntfy(
-            "Teste Rank Modern",
-            "Conexão do GitHub Actions com o ntfy funcionando! Você será avisado quando entrar um novo torneio.",
-        )
-        return
-
+def verificar_ranking_modern():
     linhas = ler_planilha()
     if len(linhas) < 2 or len(linhas[0]) < 3:
-        print("Planilha vazia ou formato inesperado.")
+        print("[Ranking Modern] Planilha vazia ou formato inesperado.")
         return
 
     cabecalho = linhas[0]
@@ -67,7 +70,7 @@ def main():
             break
 
     if not ultima_data:
-        print("Nenhuma data encontrada.")
+        print("[Ranking Modern] Nenhuma data encontrada.")
         return
 
     data_salva = ""
@@ -78,20 +81,88 @@ def main():
     if not data_salva:
         with open(ARQUIVO_ESTADO, "w", encoding="utf-8") as f:
             f.write(ultima_data)
-        print("Primeira execução: memorizada a data atual:", ultima_data)
+        print("[Ranking Modern] Primeira execução: memorizada a data atual:", ultima_data)
         return
 
     if ultima_data == data_salva:
-        print("Nenhuma novidade. Última data continua sendo:", ultima_data)
+        print("[Ranking Modern] Nenhuma novidade. Última data continua sendo:", ultima_data)
         return
 
     enviar_ntfy(
         f"Novo Torneio Modern ({ultima_data})",
         f"Um novo torneio ({ultima_data}) foi inserido na planilha.",
+        click_url=SITE_URL,
+        tags=["trophy", "sparkles"],
+        priority=4,
     )
 
     with open(ARQUIVO_ESTADO, "w", encoding="utf-8") as f:
         f.write(ultima_data)
+
+
+def verificar_goldfish():
+    req = urllib.request.Request(
+        GOLDFISH_HISTORICO_URL, headers={"User-Agent": "Mozilla/5.0"}
+    )
+    with urllib.request.urlopen(req, timeout=25) as resp:
+        info = json.loads(resp.read().decode("utf-8"))
+
+    ultima_varredura = str(info.get("data", "")).strip()
+    if not ultima_varredura:
+        print("[MTG Goldfish] Nenhuma varredura encontrada no Histórico.")
+        return
+
+    salva = ""
+    if os.path.exists(ARQUIVO_ESTADO_GOLDFISH):
+        with open(ARQUIVO_ESTADO_GOLDFISH, "r", encoding="utf-8") as f:
+            salva = f.read().strip()
+
+    if ultima_varredura == salva:
+        print("[MTG Goldfish] Sem nova varredura. Última continua sendo:", ultima_varredura)
+        return
+
+    n_l = int(info.get("lantern", 0))
+    n_s = int(info.get("scales", 0))
+    n_a = int(info.get("affinity", 0))
+    total_novos = int(info.get("total_novos", n_l + n_s + n_a))
+    removidos = int(info.get("removidos", 0))
+
+    mensagem = (
+        f"Lantern: {n_l}\n"
+        f"Scales: {n_s}\n"
+        f"Affinity: {n_a}\n"
+        f"Total novos: {total_novos} | Removidos (>60d): {removidos}"
+    )
+
+    enviar_ntfy(
+        f"MTG Goldfish — Varredura ({ultima_varredura})",
+        mensagem,
+        click_url=LANTERN_HISTORICO_URL,
+        tags=["black_joker", "sparkles"] if total_novos > 0 else ["black_joker", "white_check_mark"],
+        priority=4 if total_novos > 0 else 3,
+    )
+
+    with open(ARQUIVO_ESTADO_GOLDFISH, "w", encoding="utf-8") as f:
+        f.write(ultima_varredura)
+
+
+def main():
+    if os.environ.get("MODO_TESTE") == "true":
+        enviar_ntfy(
+            "Teste Rank Modern",
+            "Conexão do GitHub Actions com o ntfy funcionando! Você será avisado quando entrar um novo torneio.",
+        )
+        return
+
+    try:
+        verificar_ranking_modern()
+    except Exception as e:
+        print("[Ranking Modern] Erro:", e)
+
+    try:
+        verificar_goldfish()
+    except Exception as e:
+        print("[MTG Goldfish] Erro:", e)
 
 
 if __name__ == "__main__":
