@@ -6,7 +6,7 @@ Visualização interativa (Bar Race), estatísticas históricas e comparação 1
 
 ## Recursos
 
-- **3 métricas na corrida:** **Pontos acumulados**, **Winrate** (corte fixo de 20% do total final de torneios do período) e **Presenças**.
+- **3 métricas na corrida:** **Pontos acumulados**, **Winrate** (corte fixo de 25% do total final de torneios do período) e **Presenças**.
 - **Seletor de períodos dinâmico:** Acumulado geral, por ano ou por semestre.
 - **Sincronização ao vivo do `2S2026`:** lê direto do Google Sheets ao abrir a página (com fallback automático e snapshot offline).
 - **Fichas completas e Comparação 1v1:** histórico semestre a semestre, curva de pontos e tendência de winrate (últimos 5 torneios).

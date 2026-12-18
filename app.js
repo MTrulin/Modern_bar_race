@@ -24,7 +24,7 @@
   const NAME_ALIASES = window.NAME_ALIASES || {};
   const CLOSED_BASE = window.CLOSED_BASE;
   const FALLBACK_2S2026 = window.FALLBACK_2S2026 || [];
-  const WINRATE_MIN_PCT = 0.20;
+  const WINRATE_MIN_PCT = 0.25;
   const TOP_N = 15;
 
   const METRIC_TO_PARAM = { pts: 'pontos', wr: 'winrate', t: 'presencas' };
@@ -185,7 +185,7 @@
     return rows;
   }
 
-  // Timeline builder supporting all 3 metrics: 'pts' (Pontos), 'wr' (Winrate w/ fixed 20% final cutoff), 't' (Presenças)
+  // Timeline builder supporting all 3 metrics: 'pts' (Pontos), 'wr' (Winrate w/ fixed 25% final cutoff), 't' (Presenças)
   function buildTimeline(weeksSubset, playersList, metric = 'pts') {
     const nW = weeksSubset.length;
     const nP = playersList.length;
@@ -281,7 +281,7 @@
           }
           if (playedThisWeek.has(p)) gainsMap.set(p, 1);
         } else {
-          // Winrate metric: fixed eligibility by finalT >= ceil(20% * nW)
+          // Winrate metric: fixed eligibility by finalT >= ceil(25% * nW)
           if (eligibleMask[p] === 1 && (runW[p] + runL[p]) > 0) {
             const curWr = (100 * runW[p]) / (runW[p] + runL[p]);
             valSnap[p] = curWr;
@@ -1019,7 +1019,7 @@
     if (isPts) {
       subLine = `Pontos acumulados · Torneio ${activeWeekIdx + 1}/${NUM_WEEKS} (${semStr})`;
     } else if (isWr) {
-      subLine = `Winrate · Mín. ${ACTIVE_TL.minTournaments}t (20%) · ${ACTIVE_TL.eligibleCount} elegíveis · ${activeWeekIdx + 1}/${NUM_WEEKS}`;
+      subLine = `Winrate · Mín. ${ACTIVE_TL.minTournaments}t (${Math.round(WINRATE_MIN_PCT * 100)}%) · ${ACTIVE_TL.eligibleCount} elegíveis · ${activeWeekIdx + 1}/${NUM_WEEKS}`;
     } else {
       subLine = `Presenças em torneios · Torneio ${activeWeekIdx + 1}/${NUM_WEEKS} (${semStr})`;
     }
@@ -1509,7 +1509,7 @@
         ? 'Top 15 · Corte Top 8 destacado'
         : 'Top 15 · Pontos acumulados';
     } else if (metricKey === 'wr') {
-      stageSummary.textContent = `Top 15 Winrate · Corte fixo 20% (mín. ${tl.minTournaments} torn. · ${tl.eligibleCount} elegíveis)`;
+      stageSummary.textContent = `Top 15 Winrate · Corte fixo ${Math.round(WINRATE_MIN_PCT * 100)}% (mín. ${tl.minTournaments} torn. · ${tl.eligibleCount} elegíveis)`;
     } else {
       stageSummary.textContent = 'Top 15 · Total de presenças em torneios';
     }
