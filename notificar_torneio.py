@@ -126,20 +126,35 @@ def verificar_goldfish():
     n_a = int(info.get("affinity", 0))
     total_novos = int(info.get("total_novos", n_l + n_s + n_a))
     removidos = int(info.get("removidos", 0))
+    status = str(info.get("status", "✓ OK")).strip()
+    teve_erro = bool(status) and not status.startswith("✓")
 
-    mensagem = (
-        f"Lantern: {n_l}\n"
-        f"Scales: {n_s}\n"
-        f"Affinity: {n_a}\n"
-        f"Total novos: {total_novos} | Removidos (>60d): {removidos}"
-    )
+    if teve_erro:
+        titulo = f"⚠️ MTG Goldfish — Falha na Varredura ({ultima_varredura})"
+        mensagem = (
+            f"Status: {status}\n"
+            f"Lantern: {n_l} | Scales: {n_s} | Affinity: {n_a}\n"
+            f"Removidos (>60d): {removidos}"
+        )
+        tags = ["warning", "black_joker"]
+        priority = 4
+    else:
+        titulo = f"MTG Goldfish — Varredura ({ultima_varredura})"
+        mensagem = (
+            f"Lantern: {n_l}\n"
+            f"Scales: {n_s}\n"
+            f"Affinity: {n_a}\n"
+            f"Total novos: {total_novos} | Removidos (>60d): {removidos}"
+        )
+        tags = ["black_joker", "sparkles"] if total_novos > 0 else ["black_joker", "white_check_mark"]
+        priority = 4 if total_novos > 0 else 3
 
     enviar_ntfy(
-        f"MTG Goldfish — Varredura ({ultima_varredura})",
+        titulo,
         mensagem,
         click_url=LANTERN_HISTORICO_URL,
-        tags=["black_joker", "sparkles"] if total_novos > 0 else ["black_joker", "white_check_mark"],
-        priority=4 if total_novos > 0 else 3,
+        tags=tags,
+        priority=priority,
     )
 
     with open(ARQUIVO_ESTADO_GOLDFISH, "w", encoding="utf-8") as f:
