@@ -668,6 +668,170 @@
   const compareSemHeadB = document.getElementById('compareSemHeadB');
   const compareSemList = document.getElementById('compareSemList');
 
+  // Export Preview / iOS Save Modal DOM refs
+  const exportPreviewModal = document.getElementById('exportPreviewModal');
+  const exportPreviewTitle = document.getElementById('exportPreviewTitle');
+  const exportPreviewHint = document.getElementById('exportPreviewHint');
+  const exportPreviewImg = document.getElementById('exportPreviewImg');
+  const exportPreviewVideo = document.getElementById('exportPreviewVideo');
+  const exportPreviewShareBtn = document.getElementById('exportPreviewShareBtn');
+  const exportPreviewDownloadLink = document.getElementById('exportPreviewDownloadLink');
+  const exportPreviewCloseBtn = document.getElementById('exportPreviewCloseBtn');
+
+  const isIOS = /iP(ad|hone|od)/.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const isAppleSafari = isIOS || /^((?!chrome|android).)*safari/i.test(navigator.userAgent);
+
+  let exportPreviewObjectUrl = null;
+  let exportPreviewFile = null;
+  let exportPreviewTitleText = '';
+
+  function dataUrlToBlob(dataUrl) {
+    const parts = dataUrl.split(',');
+    const mimeMatch = /data:([^;]+);/.exec(parts[0] || '');
+    const mime = mimeMatch ? mimeMatch[1] : 'image/png';
+    const bstr = atob(parts[1] || '');
+    const n = bstr.length;
+    const u8 = new Uint8Array(n);
+    for (let i = 0; i < n; i++) u8[i] = bstr.charCodeAt(i);
+    return new Blob([u8], { type: mime });
+  }
+
+  function makeExportFile(blob, filename) {
+    try {
+      return new File([blob], filename, { type: blob.type || 'application/octet-stream' });
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function triggerBlobDownload(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    link.style.display = 'none';
+    document.body.appendChild(link);
+    link.click();
+    setTimeout(() => {
+      if (link.parentNode) link.parentNode.removeChild(link);
+      URL.revokeObjectURL(url);
+    }, 15000);
+  }
+
+  function closeExportPreviewModal() {
+    exportPreviewModal.classList.remove('open');
+    try { exportPreviewVideo.pause(); } catch (_) {}
+    exportPreviewVideo.removeAttribute('src');
+    exportPreviewVideo.style.display = 'none';
+    exportPreviewImg.removeAttribute('src');
+    exportPreviewImg.style.display = 'none';
+    if (exportPreviewObjectUrl) {
+      URL.revokeObjectURL(exportPreviewObjectUrl);
+      exportPreviewObjectUrl = null;
+    }
+    exportPreviewFile = null;
+    unlockBodyScrollIfNoModal();
+  }
+
+  function openExportPreviewModal({ kind, blob, filename, title, hint }) {
+    if (exportPreviewObjectUrl) {
+      URL.revokeObjectURL(exportPreviewObjectUrl);
+      exportPreviewObjectUrl = null;
+    }
+    exportPreviewObjectUrl = URL.createObjectURL(blob);
+    exportPreviewFile = makeExportFile(blob, filename);
+    exportPreviewTitleText = title || filename;
+
+    exportPreviewTitle.textContent = kind === 'video' ? '🎬 Vídeo pronto para salvar' : '📷 Imagem pronta para salvar';
+    exportPreviewHint.textContent = hint || '';
+    exportPreviewDownloadLink.href = exportPreviewObjectUrl;
+    exportPreviewDownloadLink.download = filename;
+
+    const canNativeShare = Boolean(
+      exportPreviewFile &&
+      typeof navigator.share === 'function' &&
+      (typeof navigator.canShare !== 'function' || navigator.canShare({ files: [exportPreviewFile] }))
+    );
+    exportPreviewShareBtn.style.display = canNativeShare ? 'inline-flex' : 'none';
+
+    if (kind === 'video') {
+      exportPreviewImg.style.display = 'none';
+      exportPreviewImg.removeAttribute('src');
+      exportPreviewVideo.src = exportPreviewObjectUrl;
+      exportPreviewVideo.style.display = 'block';
+      try { exportPreviewVideo.load(); } catch (_) {}
+    } else {
+      try { exportPreviewVideo.pause(); } catch (_) {}
+      exportPreviewVideo.style.display = 'none';
+      exportPreviewVideo.removeAttribute('src');
+      exportPreviewImg.src = exportPreviewObjectUrl;
+      exportPreviewImg.style.display = 'block';
+    }
+
+    lockBodyScroll();
+    exportPreviewModal.classList.add('open');
+  }
+
+  exportPreviewCloseBtn.addEventListener('click', closeExportPreviewModal);
+  exportPreviewModal.addEventListener('click', (e) => {
+    if (e.target === exportPreviewModal) closeExportPreviewModal();
+  });
+  exportPreviewShareBtn.addEventListener('click', () => {
+    if (!exportPreviewFile || typeof navigator.share !== 'function') return;
+    navigator.share({ files: [exportPreviewFile], title: exportPreviewTitleText })
+      .then(() => showToast('✅ Arquivo compartilhado / salvo!'))
+      .catch((err) => {
+        if (err && err.name === 'AbortError') return;
+        showToast('Use o botão Baixar ou pressione e segure na imagem.');
+      });
+  });
+
+  function saveCanvasAsPng(canvasEl, filename, title, toastMsg) {
+    const blob = dataUrlToBlob(canvasEl.toDataURL('image/png'));
+    const file = makeExportFile(blob, filename);
+    const iosHint = 'No iPhone: toque em "Salvar / Compartilhar" → "Salvar Imagem", ou pressione e segure na imagem abaixo para salvar em Fotos.';
+
+    if (isIOS) {
+      const canShareFile = Boolean(
+        file &&
+        typeof navigator.share === 'function' &&
+        typeof navigator.canShare === 'function' &&
+        navigator.canShare({ files: [file] })
+      );
+      if (canShareFile) {
+        navigator.share({ files: [file], title })
+          .then(() => showToast(toastMsg))
+          .catch((err) => {
+            if (err && err.name === 'AbortError') return;
+            openExportPreviewModal({ kind: 'image', blob, filename, title, hint: iosHint });
+          });
+        return;
+      }
+      openExportPreviewModal({ kind: 'image', blob, filename, title, hint: iosHint });
+      return;
+    }
+
+    triggerBlobDownload(blob, filename);
+    showToast(toastMsg);
+  }
+
+  function saveRecordedVideoBlob(blob, filename, title) {
+    if (isIOS) {
+      openExportPreviewModal({
+        kind: 'video',
+        blob,
+        filename,
+        title,
+        hint: 'Vídeo pronto! No iPhone, toque em "Salvar / Compartilhar" → "Salvar Vídeo" para guardar no app Fotos.'
+      });
+      showToast('🎬 Vídeo pronto! Toque em Salvar / Compartilhar.');
+      return;
+    }
+    triggerBlobDownload(blob, filename);
+    showToast('🎬 Vídeo salvo com sucesso!');
+  }
+
   // Toast helper
   let toastTimer = null;
   function showToast(msg) {
@@ -981,14 +1145,14 @@
     const showTop8Cut = isPts && isSemesterPeriod(state.period);
 
     const isMobile = H > W;
-    const headerH = isMobile ? 74 : 58;
+    const headerH = isMobile ? 84 : 66;
     const padL = isMobile ? 14 : 22;
     const padR = isMobile ? 18 : 26;
-    const topY = headerH + (isMobile ? 42 : 38);
-    const bottomY = isMobile ? H - 104 : H - 36;
-    const rankColW = isMobile ? 34 : 38;
-    const barStartX = padL + rankColW + 6;
-    const barAreaW = W - barStartX - padR - (isMobile ? 144 : 196);
+    const topY = headerH + (isMobile ? 48 : 42);
+    const bottomY = isMobile ? H - 118 : H - 36;
+    const rankColW = isMobile ? 42 : 46;
+    const barStartX = padL + rankColW + 8;
+    const barAreaW = W - barStartX - padR - (isMobile ? 162 : 220);
 
     // Flat matte graphite background (#25262b, faithful to classic 2S2026 HTML)
     targetCtx.fillStyle = '#25262b';
@@ -1004,17 +1168,17 @@
 
     // Header title + subtitle inside canvas
     targetCtx.fillStyle = '#ffffff';
-    targetCtx.font = `700 ${isMobile ? 21 : 22}px ${MONO_FONT}`;
+    targetCtx.font = `700 ${isMobile ? 25 : 26}px ${MONO_FONT}`;
     targetCtx.textAlign = 'left';
     targetCtx.textBaseline = 'middle';
     const { years } = getAvailablePeriods();
     const spanLabel = years.length >= 2 ? `${years[0]}-${years[years.length - 1]}` : (years[0] || '');
     const periodTitle = state.period === 'ALL' ? spanLabel : state.period;
     const metricTitle = isPts ? 'Rank Modern' : isWr ? 'Winrate Modern' : 'Presenças Modern';
-    targetCtx.fillText(`${metricTitle} · ${periodTitle}`, padL, isMobile ? 26 : headerH / 2);
+    targetCtx.fillText(`${metricTitle} · ${periodTitle}`, padL, isMobile ? 30 : headerH / 2);
 
     targetCtx.fillStyle = '#9ca3af';
-    targetCtx.font = `600 ${isMobile ? 12 : 12.5}px ${MONO_FONT}`;
+    targetCtx.font = `600 ${isMobile ? 14 : 14.5}px ${MONO_FONT}`;
     let subLine;
     if (isPts) {
       subLine = `Pontos acumulados · Torneio ${activeWeekIdx + 1}/${NUM_WEEKS} (${semStr})`;
@@ -1025,7 +1189,7 @@
     }
     if (isMobile) {
       targetCtx.textAlign = 'left';
-      targetCtx.fillText(subLine, padL, 54);
+      targetCtx.fillText(subLine, padL, 62);
     } else {
       targetCtx.textAlign = 'right';
       targetCtx.fillText(subLine, W - padR, headerH / 2);
@@ -1121,7 +1285,7 @@
 
     targetCtx.strokeStyle = 'rgba(255, 255, 255, 0.20)';
     targetCtx.lineWidth = 1;
-    targetCtx.font = `700 12.5px ${MONO_FONT}`;
+    targetCtx.font = `700 14.5px ${MONO_FONT}`;
     targetCtx.fillStyle = '#f1f3f5';
     targetCtx.textAlign = 'center';
     targetCtx.textBaseline = 'middle';
@@ -1131,7 +1295,7 @@
       targetCtx.moveTo(x, topY - 4);
       targetCtx.lineTo(x, bottomY);
       targetCtx.stroke();
-      targetCtx.fillText(isWr ? `${Math.round(tick)}%` : fmtInt(tick), x, topY - 18);
+      targetCtx.fillText(isWr ? `${Math.round(tick)}%` : fmtInt(tick), x, topY - 21);
     }
 
     // 50% reference line for Winrate OR Top 8 Cutoff Line ONLY when viewing a specific semester in Pontos
@@ -1147,10 +1311,10 @@
       targetCtx.stroke();
       targetCtx.setLineDash([]);
       targetCtx.fillStyle = '#dba74e';
-      targetCtx.font = `700 ${isMobile ? 11.5 : 11.5}px ${MONO_FONT}`;
+      targetCtx.font = `700 ${isMobile ? 14 : 14}px ${MONO_FONT}`;
       targetCtx.textAlign = 'right';
       targetCtx.textBaseline = 'alphabetic';
-      targetCtx.fillText('— CORTE TOP 8 —', W - padR, cutY - 6);
+      targetCtx.fillText('— CORTE TOP 8 —', W - padR, cutY - 7);
       targetCtx.restore();
     } else if (isWr && maxVal >= 50) {
       const x50 = barStartX + (50 / maxVal) * barAreaW;
@@ -1164,10 +1328,10 @@
       targetCtx.stroke();
       targetCtx.setLineDash([]);
       targetCtx.fillStyle = '#dba74e';
-      targetCtx.font = `700 12px ${MONO_FONT}`;
+      targetCtx.font = `700 14px ${MONO_FONT}`;
       targetCtx.textAlign = 'center';
       targetCtx.textBaseline = 'middle';
-      targetCtx.fillText('50%', x50, topY - 18);
+      targetCtx.fillText('50%', x50, topY - 21);
       targetCtx.restore();
     }
 
@@ -1193,7 +1357,7 @@
       // Compact rank number on left (#1..#15) — gold #1..#8 ONLY inside a specific semester
       const isHighlightedRank = showTop8Cut && (it.displayRank <= 8);
       targetCtx.fillStyle = isHighlightedRank ? '#dba74e' : '#9ca3af';
-      targetCtx.font = `700 ${isMobile ? 14 : 14}px ${MONO_FONT}`;
+      targetCtx.font = `700 ${isMobile ? 17 : 17}px ${MONO_FONT}`;
       targetCtx.textAlign = 'right';
       targetCtx.textBaseline = 'middle';
       targetCtx.fillText(`#${it.displayRank}`, padL + rankColW, y + barH / 2);
@@ -1235,13 +1399,13 @@
       }
 
       // Player name INSIDE bar (right-aligned, dark #141619 text, exact classic look)
-      const nameFontSize = isMobile ? 14 : 15.5;
-      targetCtx.font = `600 ${nameFontSize}px ${MONO_FONT}`;
+      const nameFontSize = isMobile ? 17.5 : 18.5;
+      targetCtx.font = `700 ${nameFontSize}px ${MONO_FONT}`;
       const fullNameW = targetCtx.measureText(it.name).width;
-      const insidePad = 9;
+      const insidePad = 10;
       let namePlacedOutside = false;
 
-      if (barW >= 70) {
+      if (barW >= 78) {
         let insideText = it.name;
         const maxInsideW = barW - insidePad * 2;
         if (fullNameW > maxInsideW) {
@@ -1259,10 +1423,10 @@
       }
 
       // Bold white score outside the bar + weekly gain + rank delta
-      let cursorX = barStartX + barW + 9;
+      let cursorX = barStartX + barW + 10;
       const valText = isWr ? `${fmtNum(it.val, 1)}%` : fmtInt(it.val);
       targetCtx.fillStyle = '#ffffff';
-      targetCtx.font = `700 ${isMobile ? 16 : 17.5}px ${MONO_FONT}`;
+      targetCtx.font = `700 ${isMobile ? 19.5 : 21}px ${MONO_FONT}`;
       targetCtx.textAlign = 'left';
       targetCtx.textBaseline = 'middle';
       targetCtx.fillText(valText, cursorX, y + barH / 2 + 0.5);
@@ -1270,7 +1434,7 @@
 
       if (namePlacedOutside) {
         targetCtx.fillStyle = '#e5e7eb';
-        targetCtx.font = `600 ${isMobile ? 13 : 13.5}px ${MONO_FONT}`;
+        targetCtx.font = `600 ${isMobile ? 15.5 : 16}px ${MONO_FONT}`;
         targetCtx.fillText(it.name, cursorX, y + barH / 2 + 0.5);
         cursorX += targetCtx.measureText(it.name).width + 8;
       }
@@ -1278,20 +1442,20 @@
       if (isWr) {
         const tLabel = `(${it.tourn}t)`;
         targetCtx.fillStyle = '#9ca3af';
-        targetCtx.font = `600 ${isMobile ? 11.5 : 11.5}px ${MONO_FONT}`;
+        targetCtx.font = `600 ${isMobile ? 13.5 : 13.5}px ${MONO_FONT}`;
         targetCtx.fillText(tLabel, cursorX, y + barH / 2 + 0.5);
         cursorX += targetCtx.measureText(tLabel).width + 6;
         if (it.gain !== null && Math.abs(it.gain) >= 0.05) {
           const gText = `${it.gain > 0 ? '+' : ''}${fmtNum(it.gain, 1)}%`;
           targetCtx.fillStyle = it.gain > 0 ? '#46b9ac' : '#d36566';
-          targetCtx.font = `700 ${isMobile ? 11.5 : 11.5}px ${MONO_FONT}`;
+          targetCtx.font = `700 ${isMobile ? 13.5 : 13.5}px ${MONO_FONT}`;
           targetCtx.fillText(gText, cursorX, y + barH / 2 + 0.5);
           cursorX += targetCtx.measureText(gText).width + 6;
         }
       } else if (it.gain !== null && it.gain > 0) {
         const gText = `+${it.gain}`;
         targetCtx.fillStyle = '#46b9ac';
-        targetCtx.font = `700 ${isMobile ? 12.5 : 12.5}px ${MONO_FONT}`;
+        targetCtx.font = `700 ${isMobile ? 14.5 : 15}px ${MONO_FONT}`;
         targetCtx.fillText(gText, cursorX, y + barH / 2 + 0.5);
         cursorX += targetCtx.measureText(gText).width + 7;
       }
@@ -1301,9 +1465,9 @@
         const arrowText = isUp ? `▲${rankDelta}` : `▼${Math.abs(rankDelta)}`;
         targetCtx.save();
         targetCtx.globalAlpha = alpha * Math.min(1, 0.4 + 0.6 * pulse);
-        targetCtx.font = `700 ${isMobile ? 11.5 : 11}px ${MONO_FONT}`;
-        const aw = targetCtx.measureText(arrowText).width + 9;
-        const ah = 18;
+        targetCtx.font = `700 ${isMobile ? 13.5 : 13}px ${MONO_FONT}`;
+        const aw = targetCtx.measureText(arrowText).width + 10;
+        const ah = 21;
         if (cursorX + aw < W - 8) {
           const bobY = isTransitioning ? (isUp ? -2.0 : 2.0) * Math.sin(frac * Math.PI) : 0;
           targetCtx.fillStyle = isUp ? 'rgba(70, 185, 172, 0.2)' : 'rgba(211, 101, 102, 0.2)';
@@ -1314,7 +1478,7 @@
           targetCtx.fill();
           targetCtx.stroke();
           targetCtx.fillStyle = isUp ? '#6ee7d8' : '#f29e9e';
-          targetCtx.fillText(arrowText, cursorX + 4.5, y + barH / 2 + 0.5 + bobY);
+          targetCtx.fillText(arrowText, cursorX + 5, y + barH / 2 + 0.5 + bobY);
           cursorX += aw + 6;
         }
         targetCtx.restore();
@@ -1322,9 +1486,9 @@
 
       if (enteredTop8 || exitedTop8) {
         const badgeText = enteredTop8 ? '▲ TOP 8' : '▼ TOP 8';
-        targetCtx.font = `700 ${isMobile ? 10.5 : 10}px ${MONO_FONT}`;
-        const bw = targetCtx.measureText(badgeText).width + 9;
-        const bh = 18;
+        targetCtx.font = `700 ${isMobile ? 12.5 : 12}px ${MONO_FONT}`;
+        const bw = targetCtx.measureText(badgeText).width + 10;
+        const bh = 21;
         if (cursorX + bw < W - 8) {
           targetCtx.fillStyle = enteredTop8 ? 'rgba(70, 185, 172, 0.25)' : 'rgba(211, 101, 102, 0.25)';
           targetCtx.strokeStyle = enteredTop8 ? '#46b9ac' : '#d36566';
@@ -1334,7 +1498,7 @@
           targetCtx.fill();
           targetCtx.stroke();
           targetCtx.fillStyle = enteredTop8 ? '#6ee7d8' : '#f29e9e';
-          targetCtx.fillText(badgeText, cursorX + 4.5, y + barH / 2 + 0.5);
+          targetCtx.fillText(badgeText, cursorX + 5, y + barH / 2 + 0.5);
         }
       }
 
@@ -1354,7 +1518,7 @@
     // Large crisp white Date Watermark in bottom-right (classic video style)
     const mvp = weekMvps[activeWeekIdx];
     const wmX = W - padR;
-    const wmY = isMobile ? H - 52 : bottomY - 12;
+    const wmY = isMobile ? H - 56 : bottomY - 14;
 
     targetCtx.save();
     targetCtx.textAlign = 'right';
@@ -1363,12 +1527,12 @@
     targetCtx.shadowColor = 'rgba(0, 0, 0, 0.55)';
     targetCtx.shadowBlur = 8;
     targetCtx.fillStyle = '#ffffff';
-    targetCtx.font = `700 ${isMobile ? 36 : 44}px ${MONO_FONT}`;
-    targetCtx.fillText(dateStr, wmX, wmY - (isMobile ? 22 : 24));
+    targetCtx.font = `700 ${isMobile ? 42 : 52}px ${MONO_FONT}`;
+    targetCtx.fillText(dateStr, wmX, wmY - (isMobile ? 26 : 28));
     targetCtx.shadowBlur = 0;
 
     targetCtx.fillStyle = '#46b9ac';
-    targetCtx.font = `700 ${isMobile ? 14 : 15}px ${MONO_FONT}`;
+    targetCtx.font = `700 ${isMobile ? 17 : 18}px ${MONO_FONT}`;
     targetCtx.fillText(`${semStr} · Torneio ${activeWeekIdx + 1}/${NUM_WEEKS}`, wmX, wmY);
 
     if (mvp && mvp.names.length > 0) {
@@ -1376,8 +1540,8 @@
         ? mvp.names.join(' & ')
         : `${mvp.names[0]} +${mvp.names.length - 1}`;
       targetCtx.fillStyle = '#dba74e';
-      targetCtx.font = `700 ${isMobile ? 12.5 : 12.5}px ${MONO_FONT}`;
-      targetCtx.fillText(`★ MVP: ${mvpLabel} (+${mvp.pts} pts)`, wmX, wmY + 19);
+      targetCtx.font = `700 ${isMobile ? 15 : 15}px ${MONO_FONT}`;
+      targetCtx.fillText(`★ MVP: ${mvpLabel} (+${mvp.pts} pts)`, wmX, wmY + 23);
     }
     targetCtx.restore();
     targetCtx.restore();
@@ -1386,6 +1550,11 @@
   function renderFrame(progressVal, dtSec = 0) {
     if (dtSec === 0) resetSmoothingTo(progressVal);
     drawRaceOnContext(ctx, canvas.width, canvas.height, progressVal, true, dtSec);
+    if (state.recording && recCtx && recCanvas) {
+      recCtx.imageSmoothingEnabled = true;
+      recCtx.imageSmoothingQuality = 'high';
+      recCtx.drawImage(canvas, 0, 0, recCanvas.width, recCanvas.height);
+    }
     const activeW = Math.max(0, Math.min(NUM_WEEKS - 1, Math.round(progressVal)));
     const [dateStr] = WEEKS[activeW];
     stepCounterLabel.textContent = `${activeW + 1} / ${NUM_WEEKS}`;
@@ -1428,7 +1597,13 @@
       state.progress = NUM_WEEKS - 1;
       renderFrame(state.progress, dt);
       stopLoop();
-      if (state.recording) stopVideoRecording();
+      if (state.recording) {
+        if (recStopTimer) clearTimeout(recStopTimer);
+        recStopTimer = setTimeout(() => {
+          recStopTimer = null;
+          stopVideoRecording();
+        }, 350);
+      }
       return;
     }
 
@@ -1553,7 +1728,7 @@
   scrubberContainer.addEventListener('pointerup', endScrub);
   scrubberContainer.addEventListener('pointercancel', endScrub);
   window.addEventListener('resize', () => {
-    if (!state.userToggledMode) {
+    if (!state.userToggledMode && !state.recording) {
       const shouldBeMobile = detectMobileViewport();
       if (shouldBeMobile !== state.mobileMode) {
         state.mobileMode = shouldBeMobile;
@@ -1577,6 +1752,10 @@
   });
 
   modeBtn.addEventListener('click', () => {
+    if (state.recording) {
+      showToast('Pare a gravação antes de mudar a proporção.');
+      return;
+    }
     state.userToggledMode = true;
     state.mobileMode = !state.mobileMode;
     updateCanvasDimensions();
@@ -1587,7 +1766,7 @@
     speedBtn.textContent = `Vel.: ${SPEEDS[state.speedIdx].toFixed(1)}x`;
   });
 
-  // Export Race PNG
+  // Export Race PNG (iPhone / Safari / Android / Desktop)
   pngBtn.addEventListener('click', () => {
     const expCanvas = document.createElement('canvas');
     expCanvas.width = canvas.width;
@@ -1598,24 +1777,79 @@
     const activeW = Math.max(0, Math.min(NUM_WEEKS - 1, Math.round(state.progress)));
     const dateFile = WEEKS[activeW][0].replace(/\//g, '-');
     const suffix = state.mobileMode ? 'mobile' : 'wide';
-    const link = document.createElement('a');
     const pTag = state.period === 'ALL' ? 'historico' : state.period.toLowerCase();
     const mTag = METRIC_TO_PARAM[state.metric] || 'pontos';
-    link.download = `rank_modern_${mTag}_${pTag}_${dateFile}_${suffix}.png`;
-    link.href = expCanvas.toDataURL('image/png');
-    link.click();
-    showToast(`📷 PNG salvo (${WEEKS[activeW][0]})`);
+    const filename = `rank_modern_${mTag}_${pTag}_${dateFile}_${suffix}.png`;
+    saveCanvasAsPng(
+      expCanvas,
+      filename,
+      `Ranking Modern Inside (${WEEKS[activeW][0]})`,
+      `📷 PNG salvo (${WEEKS[activeW][0]})`
+    );
   });
 
-  // Export Video
+  // Export Video (dedicated aspect-locked canvas, exact multiples of 16, zero black side bars)
   let mediaRecorder = null;
   let recordedChunks = [];
+  let recCanvas = null;
+  let recCtx = null;
+  let recStream = null;
+  let recStopTimer = null;
+
+  function pickSupportedVideoMime() {
+    // Avoid avc1.42E01E (H.264 Level 3.0 cap) which forces downscaling / pillarboxing black side bars
+    const candidates = isAppleSafari
+      ? [
+          'video/mp4',
+          'video/mp4;codecs=avc1.640028',
+          'video/mp4;codecs=avc1.4D4028',
+          'video/mp4;codecs=avc1',
+          'video/webm;codecs=vp9',
+          'video/webm'
+        ]
+      : [
+          'video/mp4;codecs=avc1.640028',
+          'video/mp4;codecs=avc1.4D4028',
+          'video/mp4;codecs=avc1.42E028',
+          'video/webm;codecs=vp9',
+          'video/webm;codecs=vp8',
+          'video/mp4',
+          'video/webm'
+        ];
+    return candidates.find(m => MediaRecorder.isTypeSupported(m)) || '';
+  }
+
+  function cleanupVideoRecorderResources() {
+    if (recStopTimer) {
+      clearTimeout(recStopTimer);
+      recStopTimer = null;
+    }
+    if (recStream) {
+      try { recStream.getTracks().forEach(t => t.stop()); } catch (_) {}
+      recStream = null;
+    }
+    if (recCanvas && recCanvas.parentNode) {
+      recCanvas.parentNode.removeChild(recCanvas);
+    }
+    recCanvas = null;
+    recCtx = null;
+  }
 
   function stopVideoRecording() {
-    if (mediaRecorder && mediaRecorder.state !== 'inactive') mediaRecorder.stop();
+    if (recStopTimer) {
+      clearTimeout(recStopTimer);
+      recStopTimer = null;
+    }
+    const rec = mediaRecorder;
+    mediaRecorder = null;
     state.recording = false;
     videoBtn.classList.remove('btn-recording');
     videoBtn.textContent = '⬇ Vídeo';
+    if (rec && rec.state !== 'inactive') {
+      try { rec.stop(); } catch (_) { cleanupVideoRecorderResources(); }
+    } else {
+      cleanupVideoRecorderResources();
+    }
   }
 
   videoBtn.addEventListener('click', () => {
@@ -1625,39 +1859,71 @@
       return;
     }
     try {
-      const stream = canvas.captureStream(60);
-      const preferredMimes = [
-        'video/mp4;codecs=avc1.42E01E',
-        'video/webm;codecs=vp9',
-        'video/webm;codecs=vp8',
-        'video/webm'
-      ];
-      const mimeType = preferredMimes.find(m => MediaRecorder.isTypeSupported(m)) || 'video/webm';
-      const fileExt = mimeType.startsWith('video/mp4') ? 'mp4' : 'webm';
+      const recMobile = state.mobileMode;
+      // Exact 9:16 (720x1280) or 16:9 (1280x720) — both dimensions divisible by 16 so H.264/VP9 never pads black bars
+      const recW = recMobile ? 720 : 1280;
+      const recH = recMobile ? 1280 : 720;
+
+      cleanupVideoRecorderResources();
+      recCanvas = document.createElement('canvas');
+      recCanvas.width = recW;
+      recCanvas.height = recH;
+      recCanvas.style.cssText = `position:fixed;left:-99999px;top:0;width:${recW}px;height:${recH}px;pointer-events:none;opacity:0.001;z-index:-1;`;
+      document.body.appendChild(recCanvas);
+      recCtx = recCanvas.getContext('2d', { alpha: false });
+
+      // Reset to start BEFORE painting frame 0 so the video opens cleanly at week 1
+      if (state.progress >= NUM_WEEKS - 1) {
+        state.progress = 0;
+        resetSmoothingTo(0);
+      }
+      drawRaceOnContext(ctx, canvas.width, canvas.height, state.progress, true, 0);
+      recCtx.imageSmoothingEnabled = true;
+      recCtx.imageSmoothingQuality = 'high';
+      recCtx.drawImage(canvas, 0, 0, recW, recH);
+
+      recStream = recCanvas.captureStream(30);
+      const mimeType = pickSupportedVideoMime();
+      const recOpts = mimeType
+        ? { mimeType, videoBitsPerSecond: 6000000 }
+        : { videoBitsPerSecond: 6000000 };
+
       recordedChunks = [];
-      mediaRecorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 12000000 });
-      mediaRecorder.ondataavailable = (ev) => { if (ev.data && ev.data.size > 0) recordedChunks.push(ev.data); };
+      try {
+        mediaRecorder = new MediaRecorder(recStream, recOpts);
+      } catch (_) {
+        mediaRecorder = new MediaRecorder(recStream);
+      }
+      const effectiveMime = mediaRecorder.mimeType || mimeType || 'video/webm';
+      const fileExt = effectiveMime.includes('mp4') ? 'mp4' : 'webm';
+      const pTag = state.period === 'ALL' ? 'historico' : state.period.toLowerCase();
+      const mTag = METRIC_TO_PARAM[state.metric] || 'pontos';
+      const outFilename = `bar_race_modern_${mTag}_${pTag}_${recMobile ? 'mobile_9x16' : 'wide_16x9'}.${fileExt}`;
+
+      mediaRecorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) recordedChunks.push(ev.data);
+      };
       mediaRecorder.onstop = () => {
-        if (recordedChunks.length > 0) {
-          const blob = new Blob(recordedChunks, { type: mimeType });
-          const url = URL.createObjectURL(blob);
-          const a = document.createElement('a');
-          a.href = url;
-          const pTag = state.period === 'ALL' ? 'historico' : state.period.toLowerCase();
-          const mTag = METRIC_TO_PARAM[state.metric] || 'pontos';
-          a.download = `bar_race_modern_${mTag}_${pTag}_${state.mobileMode ? 'mobile_9x16' : 'wide_16x9'}.${fileExt}`;
-          a.click();
-          setTimeout(() => URL.revokeObjectURL(url), 5000);
-          showToast('🎬 Vídeo salvo com sucesso!');
+        const chunks = recordedChunks;
+        recordedChunks = [];
+        cleanupVideoRecorderResources();
+        if (chunks.length > 0) {
+          const blob = new Blob(chunks, { type: effectiveMime });
+          saveRecordedVideoBlob(blob, outFilename, `Bar Race Modern — ${state.period}`);
         }
       };
+
       state.recording = true;
       videoBtn.classList.add('btn-recording');
       videoBtn.textContent = '⏹ Parar';
-      mediaRecorder.start(200);
-      showToast('🎬 Gravando corrida... clique em Parar ou aguarde o fim.');
+      mediaRecorder.start(250);
+      showToast(`🎬 Gravando ${recMobile ? '9:16 (Celular)' : '16:9 (Largo)'}... clique em Parar ou aguarde o fim.`);
       startLoop();
     } catch (_) {
+      cleanupVideoRecorderResources();
+      state.recording = false;
+      videoBtn.classList.remove('btn-recording');
+      videoBtn.textContent = '⬇ Vídeo';
       showToast('Não foi possível iniciar a gravação de vídeo.');
     }
   });
@@ -1719,7 +1985,7 @@
     }
   }
   function unlockBodyScrollIfNoModal() {
-    if (!playerModal.classList.contains('open') && !compareModal.classList.contains('open')) {
+    if (!playerModal.classList.contains('open') && !compareModal.classList.contains('open') && !exportPreviewModal.classList.contains('open')) {
       if (document.body.classList.contains('modal-open')) {
         document.body.classList.remove('modal-open');
         document.body.style.top = '';
@@ -2698,11 +2964,12 @@
     });
 
     const safeName = normName(p.name).replace(/[^a-z0-9]+/g, '_');
-    const link = document.createElement('a');
-    link.download = `ficha_${safeName}.png`;
-    link.href = c.toDataURL('image/png');
-    link.click();
-    showToast(`📷 Ficha de ${p.name} salva!`);
+    saveCanvasAsPng(
+      c,
+      `ficha_${safeName}.png`,
+      `Ficha Modern — ${p.name}`,
+      `📷 Ficha de ${p.name} salva!`
+    );
   });
 
   // =========================================================================
@@ -2993,7 +3260,8 @@
 
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
-      if (playerModal.classList.contains('open')) closePlayerModal();
+      if (exportPreviewModal.classList.contains('open')) closeExportPreviewModal();
+      else if (playerModal.classList.contains('open')) closePlayerModal();
       else if (compareModal.classList.contains('open')) closeCompareModal();
     }
   });

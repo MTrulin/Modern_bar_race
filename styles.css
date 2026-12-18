@@ -937,6 +937,53 @@ body.modal-open {
 .compare-sem-cell.lead-a { color: #6ee7d8; font-weight: 700; }
 .compare-sem-cell.lead-b { color: #f3d08a; font-weight: 700; }
 
+/* Export Preview / iOS Save Modal */
+.export-preview-backdrop {
+  z-index: 130;
+}
+.export-preview-box {
+  max-width: 720px;
+}
+.export-preview-body {
+  align-items: center;
+  gap: 10px;
+}
+.export-preview-hint {
+  width: 100%;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: #e5e7eb;
+  background: rgba(70, 185, 172, 0.12);
+  border: 1px solid rgba(70, 185, 172, 0.35);
+  border-radius: 7px;
+  padding: 8px 11px;
+  text-align: center;
+}
+.export-preview-stage {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+.export-preview-media {
+  display: block;
+  max-width: 100%;
+  max-height: 66vh;
+  width: auto;
+  height: auto;
+  border-radius: 6px;
+  border: 1px solid #3c404b;
+  background: #141518;
+}
+#exportPreviewImg {
+  -webkit-touch-callout: default;
+  -webkit-user-select: none;
+  user-select: none;
+}
+#exportPreviewDownloadLink {
+  text-decoration: none;
+}
+
 /* Toast notification */
 .toast {
   position: fixed;

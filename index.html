@@ -248,6 +248,27 @@
     </div>
   </div>
 
+  <!-- Export Preview / iOS Save Modal (PNG & Video) -->
+  <div class="modal-backdrop export-preview-backdrop" id="exportPreviewModal" role="dialog" aria-modal="true" aria-labelledby="exportPreviewTitle">
+    <div class="modal-box export-preview-box">
+      <div class="modal-header">
+        <h2 class="modal-player-name" id="exportPreviewTitle">📷 Salvar arquivo</h2>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-primary" id="exportPreviewShareBtn">📤 Salvar / Compartilhar</button>
+          <a class="btn" id="exportPreviewDownloadLink" href="#" download="">⬇ Baixar</a>
+          <button type="button" class="btn-close" id="exportPreviewCloseBtn" aria-label="Fechar">×</button>
+        </div>
+      </div>
+      <div class="modal-body export-preview-body">
+        <p class="export-preview-hint" id="exportPreviewHint"></p>
+        <div class="export-preview-stage">
+          <img id="exportPreviewImg" class="export-preview-media" alt="Prévia da imagem exportada" style="display:none;" />
+          <video id="exportPreviewVideo" class="export-preview-media" controls playsinline style="display:none;"></video>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div class="toast" id="toast"></div>
 
   <script src="data/closed_base.js"></script>
