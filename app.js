@@ -2196,7 +2196,7 @@
       mRank.textContent = `${rank}º colocado`;
 
       mCampLabel.textContent = `Campanha (${p.m} partidas)`;
-      mRecord.textContent = `${p.w}V - ${p.d}E - ${p.l}D`;
+      mRecord.textContent = `${p.w}V - ${p.l}D - ${p.d}E`;
       mTop8Weeks.textContent = `${p.top8} de ${FULL_NUM_WEEKS} semanas no Top 8`;
 
       mCard3Label.textContent = 'Winrate';
@@ -2246,7 +2246,7 @@
       mRank.textContent = yrData.t > 0 ? `${yrData.rank}º colocado no ano` : 'Não jogou neste ano';
 
       mCampLabel.textContent = `Campanha em ${yrData.scopeKey} (${yrData.m} part.)`;
-      mRecord.textContent = `${yrData.w}V - ${yrData.d}E - ${yrData.l}D`;
+      mRecord.textContent = `${yrData.w}V - ${yrData.l}D - ${yrData.d}E`;
       mTop8Weeks.textContent = `${yrData.t} de ${yrData.nW} torneios disputados no ano`;
 
       mCard3Label.textContent = `Winrate (${yrData.scopeKey})`;
@@ -2326,7 +2326,7 @@
 
       mCard3Label.textContent = `Permanência no Top 8 (${sData.scopeKey})`;
       mWinrate.textContent = `${sData.top8Weeks} de ${sData.nW} sem.`;
-      mWinrateSub.textContent = `Campanha: ${sData.w}V - ${sData.d}E - ${sData.l}D (${sData.m} part.)`;
+      mWinrateSub.textContent = `Campanha: ${sData.w}V - ${sData.l}D - ${sData.d}E (${sData.m} part.)`;
 
       mCard4Label.textContent = `Winrate & Presenças (${sData.scopeKey})`;
       mTournaments.textContent = sData.m > 0 ? `${fmtNum(sData.wr, 1)}% ± ${fmtNum(sData.sd, 1)}%` : '—';
@@ -2346,7 +2346,7 @@
         <span style="text-align:center;">Pos.</span>
         <span style="text-align:right;">+Pts</span>
         <span style="text-align:right;">Acum.</span>
-        <span style="text-align:center;">V-E-D</span>
+        <span style="text-align:center;">V-D-E</span>
         <span style="text-align:right;">vs #8</span>
       `;
       const revLog = sData.weekLog.slice().reverse();
@@ -2361,7 +2361,7 @@
                 <span class="h-rank ${wk.rank <= 8 ? 'top8' : ''}">${wk.rank}º</span>
                 <span class="h-avg">+${wk.gain}</span>
                 <span class="h-pts">${fmtInt(wk.cum)}</span>
-                <span class="h-torneios">${wk.w}-${wk.d}-${wk.l}</span>
+                <span class="h-torneios">${wk.w}-${wk.l}-${wk.d}</span>
                 <span class="${mCls}">${mTxt}</span>
               </div>
             `;
@@ -2602,7 +2602,7 @@
 
     const cards = [
       { label: 'PONTUAÇÃO FINAL', val: `${fmtInt(p.pts)} pts`, sub: `${rank}º colocado` },
-      { label: `CAMPANHA (${p.m} PARTIDAS)`, val: `${p.w}V - ${p.d}E - ${p.l}D`, sub: `${p.top8} de ${FULL_NUM_WEEKS} semanas no Top 8` },
+      { label: `CAMPANHA (${p.m} PARTIDAS)`, val: `${p.w}V - ${p.l}D - ${p.d}E`, sub: `${p.top8} de ${FULL_NUM_WEEKS} semanas no Top 8` },
       {
         label: 'WINRATE',
         val: p.sd !== null ? `${fmtNum(p.wr, 1)}% ± ${fmtNum(p.sd, 1)}%` : `${fmtNum(p.wr, 1)}%`,
@@ -2865,7 +2865,7 @@
       { label: 'Pontuação', aText: `${fmtInt(pA.pts)} pts`, bText: `${fmtInt(pB.pts)} pts`, cmp: pA.pts - pB.pts },
       { label: 'Posição Geral', aText: `${rA}º`, bText: `${rB}º`, cmp: rB - rA },
       { label: 'Winrate', aText: `${fmtNum(pA.wr, 1)}% ± ${fmtNum(pA.sd, 1)}%`, bText: `${fmtNum(pB.wr, 1)}% ± ${fmtNum(pB.sd, 1)}%`, cmp: pA.wr - pB.wr },
-      { label: 'Campanha', aText: `${pA.w}V-${pA.d}E-${pA.l}D`, bText: `${pB.w}V-${pB.d}E-${pB.l}D`, cmp: pA.w - pB.w },
+      { label: 'Campanha', aText: `${pA.w}V-${pA.l}D-${pA.d}E`, bText: `${pB.w}V-${pB.l}D-${pB.d}E`, cmp: pA.w - pB.w },
       { label: 'Torneios', aText: `${pA.t} (${fmtNum(pA.avg, 1)}/t)`, bText: `${pB.t} (${fmtNum(pB.avg, 1)}/t)`, cmp: pA.t - pB.t },
       { label: 'Semanas Top 8', aText: `${pA.top8} / ${FULL_NUM_WEEKS}`, bText: `${pB.top8} / ${FULL_NUM_WEEKS}`, cmp: pA.top8 - pB.top8 }
     ];
