@@ -7,14 +7,11 @@ SNAP_WEBAPP_URL = (
     "https://script.google.com/macros/s/"
     "AKfycbx6-SXVoMbr4SGtBkJJyGMAh-jELJb2wc7e-TyTcFViDMuXfcun3Qx4Nxdvp-97Sb_D/exec"
 )
-SNAP_SHEET_URL = (
-    "https://docs.google.com/spreadsheets/d/"
-    "1TBaEqq_yFfrTJWNkYEAxN3Wc1Jh-4RP4Abhzimp6BDs/edit"
-)
+SNAP_SITE_URL = "https://mtrulin.github.io/Decks_de_Snap/"
 ARQUIVO_ESTADO_SNAP = "ultima_varredura_snap.txt"
 
 
-def enviar_ntfy(titulo, mensagem, click_url=SNAP_SHEET_URL, tags=None, priority=4):
+def enviar_ntfy(titulo, mensagem, click_url=SNAP_SITE_URL, tags=None, priority=4):
     if not NTFY_TOPICO_SNAP:
         raise RuntimeError("Secret NTFY_TOPICO_SNAP não configurado no GitHub Actions.")
     dados = {
@@ -72,7 +69,7 @@ def verificar_snap():
         enviar_ntfy(
             titulo,
             "\n".join(partes),
-            click_url=SNAP_SHEET_URL,
+            click_url=SNAP_SITE_URL,
             tags=["warning", "zap"],
             priority=4,
         )
@@ -84,7 +81,7 @@ def verificar_snap():
         enviar_ntfy(
             titulo,
             mensagem,
-            click_url=SNAP_SHEET_URL,
+            click_url=SNAP_SITE_URL,
             tags=["zap", "sparkles"],
             priority=4,
         )
@@ -100,7 +97,7 @@ def main():
         enviar_ntfy(
             "Teste MTGO Snapcaster",
             "Conexão do GitHub Actions com o novo tópico ntfy de decks de Snap funcionando!",
-            click_url=SNAP_SHEET_URL,
+            click_url=SNAP_SITE_URL,
             tags=["zap", "white_check_mark"],
             priority=3,
         )
