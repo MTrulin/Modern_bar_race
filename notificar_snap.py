@@ -59,31 +59,28 @@ def verificar_snap():
         return
 
     novos = int(info.get("novos", 0))
-    total_ativos = int(info.get("total_ativos", 0))
-    removidos = int(info.get("removidos", 0))
+    resumo = str(info.get("resumo", "")).strip()
     status = str(info.get("status", "✓ OK")).strip()
     teve_erro = bool(status) and not status.startswith("✓")
 
     if teve_erro:
         titulo = f"⚠️ MTGO Snapcaster — Falha ({ultima_varredura})"
-        mensagem = (
-            f"Status: {status}\n"
-            f"Decks novos: {novos} | Ativos (30d): {total_ativos}\n"
-            f"Removidos (>30d): {removidos}"
-        )
+        partes = [f"Status: {status}"]
+        if resumo:
+            partes.append(resumo)
+        partes.append(f"Decks novos: {novos}")
         enviar_ntfy(
             titulo,
-            mensagem,
+            "\n".join(partes),
             click_url=SNAP_SHEET_URL,
             tags=["warning", "zap"],
             priority=4,
         )
     elif novos > 0:
         titulo = f"MTGO Snapcaster — {novos} novo(s) ({ultima_varredura})"
-        mensagem = (
-            f"Novos decks (2+ Snapcaster Mage): {novos}\n"
-            f"Total ativos (30d): {total_ativos} | Removidos (>30d): {removidos}"
-        )
+        if not resumo:
+            resumo = f"Novas listas com 2+ Snapcaster Mage adicionadas na planilha."
+        mensagem = f"{resumo}\nDecks novos: {novos}"
         enviar_ntfy(
             titulo,
             mensagem,
