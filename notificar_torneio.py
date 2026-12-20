@@ -137,9 +137,14 @@ def verificar_mtgo():
             f"Lantern: {n_l} | Scales: {n_s} | Affinity: {n_a} | Novidades: {n_nov}\n"
             f"Removidos (>60d): {removidos}"
         )
-        tags = ["warning", "black_joker"]
-        priority = 4
-    else:
+        enviar_ntfy(
+            titulo,
+            mensagem,
+            click_url=LANTERN_HISTORICO_URL,
+            tags=["warning", "black_joker"],
+            priority=4,
+        )
+    elif total_novos > 0 or n_nov > 0:
         titulo = f"MTGO — Varredura ({ultima_varredura})"
         mensagem = (
             f"Lantern: {n_l}\n"
@@ -148,16 +153,15 @@ def verificar_mtgo():
             f"Novidades (Mox Opal): {n_nov}\n"
             f"Total novos: {total_novos} | Removidos (>60d): {removidos}"
         )
-        tags = ["black_joker", "sparkles"] if (total_novos > 0 or n_nov > 0) else ["black_joker", "white_check_mark"]
-        priority = 4 if (total_novos > 0 or n_nov > 0) else 3
-
-    enviar_ntfy(
-        titulo,
-        mensagem,
-        click_url=LANTERN_HISTORICO_URL,
-        tags=tags,
-        priority=priority,
-    )
+        enviar_ntfy(
+            titulo,
+            mensagem,
+            click_url=LANTERN_HISTORICO_URL,
+            tags=["black_joker", "sparkles"],
+            priority=4,
+        )
+    else:
+        print(f"[MTGO] Varredura ({ultima_varredura}) sem decks novos — notificação silenciada.")
 
     with open(ARQUIVO_ESTADO_MTGO, "w", encoding="utf-8") as f:
         f.write(ultima_varredura)
